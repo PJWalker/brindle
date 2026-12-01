@@ -21,10 +21,13 @@
     <div class="brand" data-act="go" data-to="#/play">
       <span class="brand-text"><span class="brand-title">Keeper's Desk</span><span class="brand-sub" id="brandSub"></span></span>
     </div>
+    <div class="top-search" role="search">
+      <input type="search" id="q" placeholder="Search…" aria-label="Search the dossier" autocomplete="off">
+      <button type="button" class="search-clear hidden" id="qclear" data-act="search-clear" aria-label="Clear search">✕</button>
+    </div>
     <div class="top-actions">
-      <button class="icon-btn" data-act="search" aria-label="Search"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></button>
       <button class="pill-btn" data-act="moves-sheet">Moves</button>
-      <button class="icon-btn" data-act="theme" aria-label="Invert colours"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z" fill="currentColor"/></svg></button>
+      <button class="icon-btn" data-act="theme" aria-label="Invert ink"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z" fill="currentColor"/></svg></button>
     </div>
   </header>
   <nav class="sidebar" id="sidebar"></nav>
@@ -32,6 +35,7 @@
   <nav class="tabbar" id="tabbar"></nav>
 </div>
 <div class="scrim" id="scrim" data-act="close-overlays"></div>
+<div class="search-pop search-results" id="qres" role="region" aria-label="Search results" aria-hidden="true"></div>
 <aside class="sheet" id="sheet" aria-hidden="true"></aside>
 <dialog id="modal"></dialog>
 <div id="toast" role="status"></div>

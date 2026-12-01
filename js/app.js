@@ -24,6 +24,36 @@ function load() {
 function migrate(d) {
   d.mavens ||= []; d.play ||= {}; d.ui ||= {};
   d.systems ||= []; d.settings ||= []; d.mysteries ||= [];
+  if (d.mapVer !== 4) {
+    const seedSet = (window.BRINDLE_SEED?.settings || []).find((s) => s.id === "set-bb");
+    const userSet = d.settings.find((s) => s.id === "set-bb");
+    if (seedSet && userSet) {
+      const byIdMap = new Map((userSet.locations || []).map((l) => [l.id, l]));
+      const oldNames = {
+        "loc-church": "St. Brendan's Chapel",
+        "loc-sheriff": "Sheriff's Office",
+        "loc-docks": "Town Docks & Marina",
+        "loc-gazette": "The Brindlewood Bay Gazette",
+      };
+      const merged = seedSet.locations.map((sl) => {
+        const cur = byIdMap.get(sl.id);
+        if (!cur) return clone(sl);
+        byIdMap.delete(sl.id);
+        cur.mapX = sl.mapX; cur.mapY = sl.mapY; cur.mapNum = sl.mapNum; delete cur.mapLabel;
+        if (oldNames[sl.id] && cur.name === oldNames[sl.id]) cur.name = sl.name;
+        return cur;
+      });
+      userSet.locations = [...merged, ...byIdMap.values()];
+    }
+    const seedMysLocs = new Map((window.BRINDLE_SEED?.mysteries || []).flatMap((m) => m.locations || []).map((l) => [l.id, l]));
+    for (const m of d.mysteries) {
+      for (const l of m.locations || []) {
+        const s = seedMysLocs.get(l.id);
+        if (s) { l.mapX = s.mapX; l.mapY = s.mapY; }
+      }
+    }
+    d.mapVer = 4;
+  }
   return d;
 }
 let saveTimer;
@@ -31,7 +61,7 @@ function save() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     try { localStorage.setItem(KEY, JSON.stringify(S)); }
-    catch (e) { toast("Couldn't save — storage full or blocked. Export a backup."); }
+    catch (e) { toast("Couldn't save – storage is full or blocked. Export a copy."); }
   }, 150);
 }
 function commit() { save(); render(); }
@@ -60,8 +90,8 @@ function log(text, kind = "note") { const p = P(); if (!p) return; p.log.unshift
 
 /* ---------------- UI helpers ---------------- */
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 2200); }
-const srcBadge = (o) => (o && o.src === "added" ? `<span class="badge added" title="Fleshed-out content, not from the published mystery">added</span>` : "");
-const npcName = (id) => npcById(id)?.name || (id ? "Unknown" : "—");
+const srcBadge = (o) => (o && o.src === "added" ? `<span class="badge added" title="Added for this desk, not in the published mystery">added</span>` : "");
+const npcName = (id) => npcById(id)?.name || (id ? "Unknown" : "–");
 const locName = (id) => locById(id)?.name || "";
 function npcLink(id) { const n = npcById(id); return n ? `<a class="chip" href="#/npc/${esc(id)}">${esc(n.name)}${isSuspect(id) ? " ·<b>S</b>" : ""}</a>` : ""; }
 function locLink(id) { const l = locById(id); return l ? `<a class="chip" href="#/loc/${esc(id)}">${esc(l.name)}</a>` : ""; }
@@ -78,20 +108,20 @@ const NAV = [
   { group: "At the table", items: [
     { to: "#/play", label: "Session", tab: true, short: "Play" },
   ]},
-  { group: "Mystery", items: [
-    { to: "#/mystery/overview", label: "Overview", tab: true, short: "Mystery", match: "#/mystery" },
+  { group: "The Case", items: [
+    { to: "#/mystery/overview", label: "Dossier", tab: true, short: "Case", match: "#/mystery" },
     { to: "#/mystery/cast", label: "Cast & Suspects", count: () => castOf().length },
     { to: "#/mystery/clues", label: "Clues", count: () => `${Object.keys(P()?.found || {}).filter((k) => byId(M()?.clues, k)).length}/${M()?.clues.length || 0}` },
     { to: "#/mystery/threats", label: "Threats" },
     { to: "#/mystery/solutions", label: "Possible Solutions" },
-    { to: "#/mystery/web", label: "Relationship Web" },
+    { to: "#/mystery/web", label: "Web of Relations" },
   ]},
-  { group: "Setting", items: [
+  { group: "The Village", items: [
     { to: "#/town/map", label: "Town Map", tab: true, short: "Town", match: "#/town" },
     { to: "#/town/places", label: "Locations" },
     { to: "#/town/folk", label: "Townsfolk" },
   ]},
-  { group: "Players", items: [
+  { group: "The Sleuths", items: [
     { to: "#/mavens", label: "Mavens", tab: true, short: "Mavens" },
   ]},
   { group: "Reference", items: [
@@ -109,7 +139,7 @@ function renderNav(hash) {
     return `<a href="${it.to}" class="${on ? "active" : ""}">${esc(it.short)}</a>`;
   }).join("");
   const m = M();
-  $("#brandSub").textContent = m ? `${m.title} · ${SET(m)?.name || ""}` : "No mystery loaded";
+  $("#brandSub").textContent = m ? `${m.title} · ${SET(m)?.name || ""}` : "No case on the desk";
 }
 
 function render() {
@@ -132,17 +162,18 @@ function render() {
       case "library": html = vLibrary(); break;
       default: html = vPlay();
     }
-  } catch (e) { console.error(e); html = `<div class="card"><h2>Something went wrong</h2><p class="pre">${esc(e.stack || e)}</p></div>`; }
+  } catch (e) { console.error(e); html = `<div class="card"><h2>A most irregular snag</h2><p class="pre">${esc(e.stack || e)}</p></div>`; }
   const keepScroll = render._hash === hash;
   const y = window.scrollY;
   main.innerHTML = html;
+  initTownMap();
   if (keepScroll) window.scrollTo(0, y); else window.scrollTo(0, 0);
   render._hash = hash;
 }
 
 /* ---------------- Views: Play ---------------- */
 function vNoMystery() {
-  return `<div class="empty"><h2>No mystery loaded</h2><p>Create or import one from the Library.</p><a class="btn primary" href="#/library">Open Library</a></div>`;
+  return `<div class="empty"><h2>No case on the desk</h2><p>Start a fresh mystery or import one from the Library.</p><a class="btn primary" href="#/library">Open Library</a></div>`;
 }
 
 function vPlay() {
@@ -157,7 +188,7 @@ function vPlay() {
   const sceneLoc = locById(sc.locationId);
   return `
   <div class="page-head"><div class="grow"><div class="eyebrow">Session ${p.session} · Complexity ${m.complexity}</div><h1>${esc(m.title)}</h1></div>
-    <div class="btn-row"><button class="btn" data-act="theorize">Theorize</button><button class="btn" data-act="happening">Town life</button><button class="btn" data-act="complication">Complication</button>${aiOn() ? `<button class="btn" data-act="ai-names">Names</button>` : ""}</div></div>
+    <div class="btn-row"><button class="btn" data-act="theorize">Theorise</button><button class="btn" data-act="happening">Town life</button><button class="btn" data-act="complication">Complication</button>${aiOn() ? `<button class="btn" data-act="ai-names">Names</button>` : ""}</div></div>
 
   <div class="play-grid">
   <div>
@@ -166,29 +197,29 @@ function vPlay() {
       ${sceneLoc ? `<div><a href="#/loc/${esc(sceneLoc.id)}" class="serif" style="font-size:1.15rem;font-weight:600">${esc(sceneLoc.name)}</a> <span class="muted small">${esc(sceneLoc.kind || "")}</span></div>
         <p class="small muted" style="margin-top:4px">${esc(trunc(sceneLoc.desc, 220))}</p>
         ${(sceneLoc.paint || []).map((q) => `<div class="small"><b>Paint the scene:</b> ${esc(q)}</div>`).join("")}
-        ${aiOn() ? `<div class="btn-row" style="margin-top:8px"><button class="btn sm" data-act="ai-paint">Details</button><button class="btn sm" data-act="ai-clues">Clue ideas</button></div>` : ""}` : `<p class="muted">No scene set. Opening location: ${esc(locName(m.openingLocationId) || "—")}.</p>`}
-      <div class="section-label">On stage</div>
-      <div class="chips">${sc.npcs.map((id) => `<span class="chip"><a href="#/npc/${esc(id)}" style="color:inherit;text-decoration:none">${esc(npcName(id))}</a><button data-act="scene-drop" data-id="${esc(id)}" aria-label="Remove">×</button></span>`).join("") || `<span class="muted small">Nobody yet.</span>`}</div>
+        ${aiOn() ? `<div class="btn-row" style="margin-top:8px"><button class="btn sm" data-act="ai-paint">Details</button><button class="btn sm" data-act="ai-clues">Clue ideas</button></div>` : ""}` : `<p class="muted">No scene set yet. The curtain rises at ${esc(locName(m.openingLocationId) || "–")}.</p>`}
+      <div class="section-label">Present</div>
+      <div class="chips">${sc.npcs.map((id) => `<span class="chip"><a href="#/npc/${esc(id)}" style="color:inherit;text-decoration:none">${esc(npcName(id))}</a><button data-act="scene-drop" data-id="${esc(id)}" aria-label="Remove">×</button></span>`).join("") || `<span class="muted small">An empty room.</span>`}</div>
       ${sc.npcs.length ? `<div class="hr"></div>${sc.npcs.map((id) => npcCue(npcById(id))).join("")}` : ""}
     </div>
 
     <div class="card">
       <div class="card-head"><h3>Clues <span class="muted small">${nFound}/${nClue} found · ${nVoid} void</span></h3><a class="btn sm ghost" href="#/mystery/clues">Manage</a></div>
       <div class="seg-ctl" style="margin-bottom:8px">${[["open", "Unfound"], ["found", "Found"], ["void", "Void"], ["all", "All"]].map(([k, l]) => `<button class="${filter === k ? "on" : ""}" data-act="clue-filter" data-v="${k}">${l}</button>`).join("")}</div>
-      <ul class="list">${clues.map((c) => clueRow(c)).join("") || `<li class="muted">Nothing here.</li>`}</ul>
+      <ul class="list">${clues.map((c) => clueRow(c)).join("") || `<li class="muted">Nothing turns up here.</li>`}</ul>
     </div>
   </div>
 
   <div>
     <div class="card">
       <div class="card-head"><h3>Threats</h3><a class="btn sm ghost" href="#/mystery/threats">Manage</a></div>
-      ${m.threats.map((t) => threatRow(t, true)).join("") || `<p class="muted">No threats.</p>`}
+      ${m.threats.map((t) => threatRow(t, true)).join("") || `<p class="muted">All quiet. For now.</p>`}
     </div>
 
     <div class="card">
-      <div class="card-head"><h3>Session log</h3><div class="btn-row"><button class="btn sm ghost" data-act="recap">Recap</button><button class="btn sm ghost" data-act="new-session">New session</button></div></div>
-      <form class="inline-input" data-form="log"><input type="text" name="text" placeholder="Quick note… (Enter to add)" autocomplete="off"><button class="btn primary">Add</button></form>
-      <ul class="log" style="margin-top:10px">${p.log.map((e) => `<li class="k-${esc(e.kind)}"><span class="t">${esc(hhmm(e.at))}</span><span class="x">${esc(e.text)}</span><button data-act="log-del" data-id="${esc(e.id)}" aria-label="Delete">×</button></li>`).join("") || `<li class="muted">Log is empty.</li>`}</ul>
+      <div class="card-head"><h3>Casebook</h3><div class="btn-row"><button class="btn sm ghost" data-act="recap">Recap</button><button class="btn sm ghost" data-act="new-session">New session</button></div></div>
+      <form class="inline-input" data-form="log"><input type="text" name="text" placeholder="Jot a note… (Enter to file)" autocomplete="off"><button class="btn primary">Add</button></form>
+      <ul class="log" style="margin-top:10px">${p.log.map((e) => `<li class="k-${esc(e.kind)}"><span class="t">${esc(hhmm(e.at))}</span><span class="x">${esc(e.text)}</span><button data-act="log-del" data-id="${esc(e.id)}" aria-label="Delete">×</button></li>`).join("") || `<li class="muted">Blank page.</li>`}</ul>
     </div>
 
     <div class="card">
@@ -199,13 +230,13 @@ function vPlay() {
 
     <div class="card">
       <div class="card-head"><h3>Mavens</h3><a class="btn sm ghost" href="#/mavens">Edit</a></div>
-      ${S.mavens.length ? S.mavens.map((mv) => `<div style="display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)"><div style="flex:1"><b>${esc(mv.name)}</b> <span class="muted small">${esc(mv.player || "")}</span><div class="chips" style="margin-top:3px">${(mv.conditions || []).map((c) => `<span class="badge suspect">${esc(c)}</span>`).join("")}</div></div><span class="badge">XP ${mv.xp || 0}/${sys.xpMax}</span>${(mv.crowns || []).length ? `<span class="badge void">♛ ${(mv.crowns || []).length}</span>` : ""}</div>`).join("") : `<p class="muted">No Mavens yet. <a href="#/mavens">Add the players' Mavens</a>.</p>`}
+      ${S.mavens.length ? S.mavens.map((mv) => `<div style="display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)"><div style="flex:1"><b>${esc(mv.name)}</b> <span class="muted small">${esc(mv.player || "")}</span><div class="chips" style="margin-top:3px">${(mv.conditions || []).map((c) => `<span class="badge suspect">${esc(c)}</span>`).join("")}</div></div><span class="badge">XP ${mv.xp || 0}/${sys.xpMax}</span>${(mv.crowns || []).length ? `<span class="badge void">♛ ${(mv.crowns || []).length}</span>` : ""}</div>`).join("") : `<p class="muted">No Mavens on the books yet. <a href="#/mavens">Add the sleuths</a>.</p>`}
     </div>
 
     <div class="card">
       <div class="card-head"><h3>End of session</h3></div>
       <ul class="list">${sys.endOfSession.map((q, i) => `<li><button class="check ${p.eos[i] ? "on" : ""}" data-act="eos" data-i="${i}">✓</button><div class="body">${esc(q)}</div></li>`).join("")}</ul>
-      <div class="btn-row" style="margin-top:8px"><button class="btn" data-act="eos-award" ${S.mavens.length ? "" : "disabled"}>Give each Maven +${Object.values(p.eos).filter(Boolean).length} XP</button></div>
+      <div class="btn-row" style="margin-top:8px"><button class="btn" data-act="eos-award" ${S.mavens.length ? "" : "disabled"}>Award each Maven +${Object.values(p.eos).filter(Boolean).length} XP</button></div>
     </div>
   </div>
   </div>`;
@@ -253,12 +284,12 @@ function threatRow(t, compact) {
 
 /* ---------------- Views: Mystery ---------------- */
 function mysteryTabs(cur) {
-  const tabs = [["overview", "Overview"], ["cast", "Cast & Suspects"], ["clues", "Clues"], ["threats", "Threats"], ["solutions", "Solutions"], ["web", "Relationship Web"]];
+  const tabs = [["overview", "Dossier"], ["cast", "Cast & Suspects"], ["clues", "Clues"], ["threats", "Threats"], ["solutions", "Solutions"], ["web", "Web of Relations"]];
   return `<div class="subtabs">${tabs.map(([k, l]) => `<a href="#/mystery/${k}" class="${cur === k ? "active" : ""}">${l}</a>`).join("")}</div>`;
 }
 function vMystery(tab) {
   const m = M();
-  const head = `<div class="page-head"><div class="grow"><div class="eyebrow">Mystery · Complexity ${m.complexity}</div><h1>${esc(m.title)}</h1></div></div>${mysteryTabs(tab)}`;
+  const head = `<div class="page-head"><div class="grow"><div class="eyebrow">The Case · Complexity ${m.complexity}</div><h1>${esc(m.title)}</h1></div></div>${mysteryTabs(tab)}`;
   switch (tab) {
     case "cast": return head + vCast();
     case "clues": return head + vClues();
@@ -271,23 +302,23 @@ function vMystery(tab) {
 function vOverview() {
   const m = M();
   return `<div class="grid cols-2">
-  <div class="card"><div class="card-head"><h2>Presenting the mystery</h2><button class="btn sm" data-act="edit-mystery">Edit</button></div>
+  <div class="card"><div class="card-head"><h2>Opening the case</h2><button class="btn sm" data-act="edit-mystery">Edit</button></div>
     ${block("Where", m.presenting)}${block("The hook (read or paraphrase)", m.hook)}
     <div class="section-label">Establishing question</div><div class="quote">${esc(m.establishing)}</div>
     ${block("Opening location", locName(m.openingLocationId))}
   </div>
-  <div class="card"><div class="card-head"><h2>Keeper's background</h2>${srcBadge({ src: "added" })}</div>
-    <div class="pre">${esc(m.backstory || "—")}</div>
-    ${block("The night — what's certain, and what's loose", m.timeline)}
-    ${m.victimId ? `<div class="section-label">Victim</div><div class="chips">${npcLink(m.victimId)}</div>` : ""}
+  <div class="card"><div class="card-head"><h2>Keeper's dossier</h2>${srcBadge({ src: "added" })}</div>
+    <div class="pre">${esc(m.backstory || "–")}</div>
+    ${block("That night – what's fixed, and what's loose", m.timeline)}
+    ${m.victimId ? `<div class="section-label">The deceased</div><div class="chips">${npcLink(m.victimId)}</div>` : ""}
     <div class="section-label">Suspects</div><div class="chips">${(m.suspects || []).map(npcLink).join("")}</div>
   </div>
   <div class="card"><div class="card-head"><h2>Paint the scene</h2></div>
     <ul class="list">${m.paint.map((q) => `<li><div class="body">${esc(q.q)}${q.locationId ? `<div class="meta">${esc(locName(q.locationId))}</div>` : ""}</div></li>`).join("")}</ul></div>
   <div class="card"><div class="card-head"><h2>Locations</h2></div><div class="chips">${allLocs().filter((l) => m.locations.includes(l) || (m.clues || []).some((c) => (c.where || []).includes(l.id)) || m.paint.some((q) => q.locationId === l.id)).map((l) => locLink(l.id)).join("")}</div>
     <div class="section-label">Complications & twists</div><ul class="steps">${(m.complications || []).map((c) => `<li>${esc(c)}</li>`).join("")}</ul></div>
-  <div class="card" style="grid-column:1/-1"><div class="card-head"><h2>Prep notes</h2></div>
-    <textarea data-bind="mystery.notes" placeholder="Your notes for this mystery…">${esc(m.notes || "")}</textarea></div>
+  <div class="card" style="grid-column:1/-1"><div class="card-head"><h2>Margin notes</h2></div>
+    <textarea data-bind="mystery.notes" placeholder="Your private notes on this affair…">${esc(m.notes || "")}</textarea></div>
   </div>`;
 }
 function vCast() {
@@ -295,12 +326,12 @@ function vCast() {
   let list = castOf();
   if (f === "suspects") list = list.filter((n) => isSuspect(n.id));
   return `<div class="toolbar"><div class="seg-ctl">${[["all", "Everyone"], ["suspects", "Suspects"]].map(([k, l]) => `<button class="${f === k ? "on" : ""}" data-act="cast-filter" data-v="${k}">${l}</button>`).join("")}</div><span class="grow"></span>
-    <button class="btn" data-act="add-npc" data-scope="mystery">+ NPC</button><button class="btn ghost" data-act="edit-mystery">Choose suspects / townsfolk</button></div>
+    <button class="btn" data-act="add-npc" data-scope="mystery">+ Person</button><button class="btn ghost" data-act="edit-mystery">Pick suspects / townsfolk</button></div>
   <div class="grid cols-2">${list.map(npcCard).join("")}</div>`;
 }
 function npcCard(n) {
   const m = M();
-  const tags = [n.id === m.victimId ? `<span class="badge">Victim</span>` : "", isSuspect(n.id) ? `<span class="badge suspect">Suspect</span>` : "", byId(SET().npcs, n.id) ? `<span class="badge sea">Townsfolk</span>` : "", srcBadge(n)].join(" ");
+  const tags = [n.id === m.victimId ? `<span class="badge">Deceased</span>` : "", isSuspect(n.id) ? `<span class="badge suspect">Suspect</span>` : "", byId(SET().npcs, n.id) ? `<span class="badge sea">Townsfolk</span>` : "", srcBadge(n)].join(" ");
   return `<a class="card tap" href="#/npc/${esc(n.id)}" style="text-decoration:none;color:inherit;display:block">
     <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><h3 style="margin:0">${esc(n.name)}</h3>${tags}</div>
     <div class="muted small">${esc(n.role || "")}</div>
@@ -317,16 +348,16 @@ function vClues() {
       ${c.notes ? `<div class="small muted">${esc(c.notes)}</div>` : ""}
       <div class="chips" style="margin-top:6px">${(c.where || []).map((id) => `<span class="badge sea">@ ${esc(locName(id))}</span>`).join("")}${(c.points || []).map((id) => `<span class="badge suspect">→ ${esc(npcName(id))}</span>`).join("")}</div></div>
       <button class="btn sm ghost" data-act="edit-clue" data-id="${esc(c.id)}">Edit</button></li>`;
-    }).join("") || `<li class="muted">None yet.</li>`}</ul></div>`;
-  return `<div class="note-banner">Clues aren't hidden in fixed places — hand one out whenever a Maven earns it. @ = suggested places it could surface; → = who it might point to.</div>` + sect("clue", "Clues") + sect("void", "Void clues");
+    }).join("") || `<li class="muted">None on file.</li>`}</ul></div>`;
+  return `<div class="note-banner">Clues aren't tucked in fixed drawers – deal one out whenever a Maven earns it. @ = likely haunts; → = who it might implicate.</div>` + sect("clue", "Clues") + sect("void", "Void clues");
 }
 function vThreats() {
-  return `<div class="toolbar"><span class="grow muted small">Tap a clock to advance it. Each step is a beat you can bring into play.</span><button class="btn" data-act="add-threat">+ Threat</button></div>
-  <div class="card">${M().threats.map((t) => threatRow(t, false)).join("") || `<p class="muted">No threats yet.</p>`}</div>`;
+  return `<div class="toolbar"><span class="grow muted small">Tap a clock to advance it. Each step is a turn of the screw.</span><button class="btn" data-act="add-threat">+ Threat</button></div>
+  <div class="card">${M().threats.map((t) => threatRow(t, false)).join("") || `<p class="muted">No threats on the board.</p>`}</div>`;
 }
 function vSolutions() {
   const m = M(), p = P();
-  return `<div class="note-banner">There's no canonical culprit. These are prepared theories to help you recognise where the players are heading and to make whatever they land on hang together. The Mavens' successful theory is the truth.</div>
+  return `<div class="note-banner">No canonical culprit exists. These are working hypotheses to spot where the table's heading and keep their eventual reckoning watertight. If their theory rolls well, it's the truth.</div>
   <div class="toolbar"><span class="grow"></span><button class="btn" data-act="add-solution">+ Solution</button></div>
   <div class="grid cols-2">${m.solutions.map((s) => {
     const have = s.clues.filter((id) => p.found[id]).length;
@@ -373,36 +404,36 @@ function vWeb() {
     return `<g class="web-node ${ncls} ${linked ? "" : "web-dim"}" data-act="web-sel" data-id="${esc(id)}"><circle cx="${q.x}" cy="${q.y}" r="${id === center ? 30 : 22}"/><text x="${q.x}" y="${q.y + (id === center ? 46 : 38)}">${esc(short)}</text><text class="role" x="${q.x}" y="${q.y + (id === center ? 59 : 51)}">${esc(trunc(n.role || "", 26))}</text></g>`;
   }).join("");
   const selRels = sel ? m.relationships.filter((r) => r.a === sel || r.b === sel) : [];
-  return `<div class="toolbar"><label class="chip" style="cursor:pointer"><input type="checkbox" data-act="web-secrets" ${showSecret ? "checked" : ""}> Secret links</label><label class="chip" style="cursor:pointer"><input type="checkbox" data-act="web-labels" ${S.ui.webLabels ? "checked" : ""}> All labels</label><span class="muted small">Tap a person to focus their links.</span>
-    <span class="grow"></span><button class="btn" data-act="add-rel">+ Link</button></div>
+  return `<div class="toolbar"><label class="chip" style="cursor:pointer"><input type="checkbox" data-act="web-secrets" ${showSecret ? "checked" : ""}> Secret ties</label><label class="chip" style="cursor:pointer"><input type="checkbox" data-act="web-labels" ${S.ui.webLabels ? "checked" : ""}> All labels</label><span class="muted small">Tap a person to isolate their ties.</span>
+    <span class="grow"></span><button class="btn" data-act="add-rel">+ Tie</button></div>
   <div class="legend">${Object.keys(KIND_DASH).map((k) => `<span>${dashLine(k)}${k}</span>`).join("")}<span>${dashLine("family", true)}secret</span></div>
-  <div class="legend"><span><i class="dot victim"></i>victim</span><span><i class="dot suspect"></i>suspect</span><span><i class="dot cast"></i>cast</span><span><i class="dot townsfolk"></i>townsfolk</span></div>
-  <div class="web-wrap"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Relationship web"><rect width="${W}" height="${H}" fill="transparent" data-act="web-sel" data-id=""/>${edges}${nodes}</svg></div>
-  <div class="card" style="margin-top:14px"><div class="card-head"><h3>${sel ? esc(npcName(sel)) : "All links"}</h3>${sel ? `<a class="btn sm" href="#/npc/${esc(sel)}">Open NPC</a>` : ""}</div>
-    <ul class="list">${(sel ? selRels : m.relationships).map((r) => `<li><div class="body"><b>${esc(npcName(r.a))}</b> ↔ <b>${esc(npcName(r.b))}</b> — ${esc(r.label)} <span class="badge">${esc(r.kind || "")}</span>${r.secret ? ` <span class="badge void">secret</span>` : ""}</div><button class="btn sm ghost" data-act="edit-rel" data-id="${esc(r.id)}">Edit</button></li>`).join("")}</ul></div>`;
+  <div class="legend"><span><i class="dot victim"></i>deceased</span><span><i class="dot suspect"></i>suspect</span><span><i class="dot cast"></i>cast</span><span><i class="dot townsfolk"></i>townsfolk</span></div>
+  <div class="web-wrap"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Web of relations"><rect width="${W}" height="${H}" fill="transparent" data-act="web-sel" data-id=""/>${edges}${nodes}</svg></div>
+  <div class="card" style="margin-top:14px"><div class="card-head"><h3>${sel ? esc(npcName(sel)) : "All ties"}</h3>${sel ? `<a class="btn sm" href="#/npc/${esc(sel)}">Open dossier</a>` : ""}</div>
+    <ul class="list">${(sel ? selRels : m.relationships).map((r) => `<li><div class="body"><b>${esc(npcName(r.a))}</b> ↔ <b>${esc(npcName(r.b))}</b> – ${esc(r.label)} <span class="badge">${esc(r.kind || "")}</span>${r.secret ? ` <span class="badge void">secret</span>` : ""}</div><button class="btn sm ghost" data-act="edit-rel" data-id="${esc(r.id)}">Edit</button></li>`).join("")}</ul></div>`;
 }
 
 /* --- NPC detail --- */
 function vNpc(id) {
   const m = M(), n = npcById(id);
-  if (!n) return `<div class="empty">NPC not found. <a href="#/mystery/cast">Back to cast</a></div>`;
+  if (!n) return `<div class="empty">No such person on file. <a href="#/mystery/cast">Back to cast</a></div>`;
   const inSetting = !!byId(SET().npcs, id);
   const rels = m.relationships.filter((r) => r.a === id || r.b === id);
   const clues = m.clues.filter((c) => (c.points || []).includes(id));
   const sols = m.solutions.filter((s) => s.culprit === id);
   const onStage = P().scene.npcs.includes(id);
-  return `<div class="page-head"><div class="grow"><div class="eyebrow">${inSetting ? "Townsfolk" : "Mystery NPC"}${isSuspect(id) ? " · Suspect" : ""}${id === m.victimId ? " · Victim" : ""}</div><h1>${esc(n.name)} ${srcBadge(n)}</h1><div class="muted">${esc(n.role || "")}</div></div>
-    <div class="btn-row"><button class="btn ${onStage ? "" : "primary"}" data-act="stage-toggle" data-id="${esc(id)}">${onStage ? "Remove from scene" : "Put on stage"}</button><button class="btn" data-act="edit-npc" data-id="${esc(id)}">Edit</button></div></div>
+  return `<div class="page-head"><div class="grow"><div class="eyebrow">${inSetting ? "Townsfolk" : "Person of interest"}${isSuspect(id) ? " · Suspect" : ""}${id === m.victimId ? " · Deceased" : ""}</div><h1>${esc(n.name)} ${srcBadge(n)}</h1><div class="muted">${esc(n.role || "")}</div></div>
+    <div class="btn-row"><button class="btn ${onStage ? "" : "primary"}" data-act="stage-toggle" data-id="${esc(id)}">${onStage ? "Dismiss from scene" : "Bring on stage"}</button><button class="btn" data-act="edit-npc" data-id="${esc(id)}">Edit</button></div></div>
   <div class="grid cols-2">
     <div class="card">${n.quote ? `<div class="quote big">“${esc(n.quote)}”</div>` : ""}
-      <dl class="dl">${[["Their life right now", n.life], ["If the murder comes up", n.guarded], ["Look", n.look], ["Personality", n.personality], ["Voice", n.voice], ["Mannerism", n.mannerism], ["Wants", n.wants], ["Hides", n.hides]].filter((x) => x[1]).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+      <dl class="dl">${[["Their business right now", n.life], ["If the murder comes up", n.guarded], ["Look", n.look], ["Manner", n.personality], ["Voice", n.voice], ["Tell", n.mannerism], ["Wants", n.wants], ["Hides", n.hides]].filter((x) => x[1]).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
       ${(n.prompts || []).length ? `<div class="section-label">Ways to play them</div><ul class="steps">${n.prompts.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
       ${n.notes ? block("Notes", n.notes) : ""}
     </div>
     <div>
-      <div class="card"><h3>Relationships</h3><ul class="list">${rels.map((r) => { const o = r.a === id ? r.b : r.a; return `<li><div class="body"><a href="#/npc/${esc(o)}">${esc(npcName(o))}</a> — ${esc(r.label)} ${r.secret ? `<span class="badge void">secret</span>` : ""}</div></li>`; }).join("") || `<li class="muted">None recorded.</li>`}</ul></div>
-      <div class="card"><h3>Clues that could point here</h3><div class="chips">${clues.map((c) => clueChip(c.id)).join("") || `<span class="muted">None.</span>`}</div></div>
-      ${sols.length ? `<div class="card"><h3>Prepared theories naming them</h3>${sols.map((s) => `<div><b>${esc(s.title)}</b><div class="small muted">${esc(s.motive)}</div></div>`).join("<div class='hr'></div>")}</div>` : ""}
+      <div class="card"><h3>Ties</h3><ul class="list">${rels.map((r) => { const o = r.a === id ? r.b : r.a; return `<li><div class="body"><a href="#/npc/${esc(o)}">${esc(npcName(o))}</a> – ${esc(r.label)} ${r.secret ? `<span class="badge void">secret</span>` : ""}</div></li>`; }).join("") || `<li class="muted">None recorded.</li>`}</ul></div>
+      <div class="card"><h3>Clues that might implicate them</h3><div class="chips">${clues.map((c) => clueChip(c.id)).join("") || `<span class="muted">None yet.</span>`}</div></div>
+      ${sols.length ? `<div class="card"><h3>Working theories naming them</h3>${sols.map((s) => `<div><b>${esc(s.title)}</b><div class="small muted">${esc(s.motive)}</div></div>`).join("<div class='hr'></div>")}</div>` : ""}
     </div>
   </div>`;
 }
@@ -412,40 +443,257 @@ function vTown(tab) {
   const st = SET();
   const tabs = `<div class="subtabs">${[["map", "Map"], ["places", "Locations"], ["folk", "Townsfolk"], ["about", "About the town"]].map(([k, l]) => `<a href="#/town/${k}" class="${tab === k ? "active" : ""}">${l}</a>`).join("")}</div>`;
   const head = `<div class="page-head"><div class="grow"><div class="eyebrow">Setting</div><h1>${esc(st.name)}</h1></div></div>${tabs}`;
-  if (tab === "folk") return head + `<div class="toolbar"><span class="grow muted small">Recurring NPCs shared by every mystery in this setting.</span><button class="btn" data-act="add-npc" data-scope="setting">+ Townsfolk</button></div><div class="grid cols-2">${st.npcs.map(npcCard).join("")}</div>`;
-  if (tab === "places") return head + `<div class="toolbar"><span class="grow"></span><button class="btn" data-act="add-loc" data-scope="setting">+ Town location</button><button class="btn" data-act="add-loc" data-scope="mystery">+ Mystery location</button></div><div class="grid cols-3">${allLocs().map(locCard).join("")}</div>`;
+  if (tab === "folk") return head + `<div class="toolbar"><span class="grow muted small">Locals who turn up across every case in this town.</span><button class="btn" data-act="add-npc" data-scope="setting">+ Townsfolk</button></div><div class="grid cols-2">${st.npcs.map(npcCard).join("")}</div>`;
+  if (tab === "places") return head + `<div class="toolbar"><span class="grow"></span><button class="btn" data-act="add-loc" data-scope="setting">+ Town location</button><button class="btn" data-act="add-loc" data-scope="mystery">+ Case location</button></div><div class="grid cols-3">${allLocs().map(locCard).join("")}</div>`;
   if (tab === "about") return head + `<div class="card"><div class="card-head"><h2>About ${esc(st.name)}</h2>${srcBadge(st)}<button class="btn sm" data-act="edit-setting">Edit</button></div>${block("Overview", st.intro)}${block("Tone", st.tone)}${(st.happenings || []).length ? `<div class="section-label">This week in town</div><ul class="steps">${st.happenings.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</div>`;
   return head + vMap();
 }
 function locCard(l) {
   const mys = M().locations.includes(l);
   const clueN = M().clues.filter((c) => (c.where || []).includes(l.id)).length;
-  return `<a class="card tap" href="#/loc/${esc(l.id)}" style="text-decoration:none;color:inherit;display:block"><div style="display:flex;gap:6px;align-items:baseline;flex-wrap:wrap"><h3 style="margin:0">${esc(l.name)}</h3>${mys ? `<span class="badge suspect">This mystery</span>` : ""}${srcBadge(l)}</div>
-    <div class="muted small">${esc(l.kind || "")}${clueN ? ` · ${clueN} possible clue${clueN > 1 ? "s" : ""}` : ""}</div><p class="small" style="margin-top:6px">${esc(trunc(l.desc, 140))}</p></a>`;
+  return `<a class="card tap ${l.src === "pdf" ? "loc-pdf" : "loc-extra"}" href="#/loc/${esc(l.id)}" style="text-decoration:none;color:inherit;display:block"><div style="display:flex;gap:6px;align-items:baseline;flex-wrap:wrap"><h3 style="margin:0">${esc(l.name)}</h3>${mys ? `<span class="badge suspect">This case</span>` : ""}${srcBadge(l)}</div>
+    <div class="muted small">${esc(l.kind || "")}${clueN ? ` · ${clueN} likely clue${clueN > 1 ? "s" : ""}` : ""}</div><p class="small" style="margin-top:6px">${esc(trunc(l.desc, 140))}</p></a>`;
 }
-function landPath() { return "M0,0 L74,0 C78,6 90,9 87,19 C85,26 74,24 69,30 C64,36 67,44 63,52 C59,60 67,64 61,70 L0,70 Z"; }
+const MAP_W = 100, MAP_H = 77.77;
+const mapCam = { z: 1, x: 0, y: 0 };
+function clampCam() {
+  mapCam.z = Math.max(1, Math.min(5, mapCam.z));
+  const vw = MAP_W / mapCam.z, vh = MAP_H / mapCam.z;
+  mapCam.x = Math.max(0, Math.min(MAP_W - vw, mapCam.x));
+  mapCam.y = Math.max(0, Math.min(MAP_H - vh, mapCam.y));
+}
+function applyMapCam() {
+  const svg = $("#town-map-svg");
+  if (!svg) return;
+  clampCam();
+  const vw = MAP_W / mapCam.z, vh = MAP_H / mapCam.z;
+  svg.setAttribute("viewBox", `${mapCam.x.toFixed(3)} ${mapCam.y.toFixed(3)} ${vw.toFixed(3)} ${vh.toFixed(3)}`);
+  const zBtn = $("#map-zoom-val");
+  if (zBtn) zBtn.textContent = `${Math.round(mapCam.z * 100)}%`;
+  const pinScale = 1 / Math.pow(mapCam.z, 0.72);
+  const showTitles = mapCam.z >= 1.55;
+  const placed = [];
+  const pins = $$(".map-pin", svg);
+  const rBase = 1.45 * pinScale;
+  const fTitle = 1.85 * pinScale;
+  // First pass: position/scale badges and collect pin obstacles
+  const meta = pins.map((g) => {
+    const cx = +g.dataset.x, cy = +g.dataset.y, sel = g.classList.contains("sel"), hov = g.dataset.id === mapHoverId, water = g.classList.contains("water");
+    g.classList.toggle("hov", hov);
+    const r = (water ? 1.65 : 1.45) * pinScale;
+    const c = $("circle", g);
+    if (c) { c.setAttribute("r", r.toFixed(3)); c.setAttribute("stroke-width", (0.38 * pinScale).toFixed(3)); }
+    const num = $(".pin-num", g);
+    if (num) {
+      num.setAttribute("font-size", (1.42 * pinScale).toFixed(3));
+      num.setAttribute("y", (cy + 0.5 * pinScale).toFixed(3));
+    }
+    const wave = $(".pin-wave", g);
+    if (wave) {
+      wave.setAttribute("d", `M${(cx - 2.2 * pinScale).toFixed(2)},${(cy + r + 0.45 * pinScale).toFixed(2)} q${(2.2 * pinScale).toFixed(2)},${(0.95 * pinScale).toFixed(2)} ${(4.4 * pinScale).toFixed(2)},0`);
+      wave.setAttribute("stroke-width", (0.38 * pinScale).toFixed(3));
+    }
+    return { g, cx, cy, r, sel, hov };
+  });
+  // Sort hovered pin first, then selected pin, so their titles always get priority
+  const prio = (m) => (m.hov ? 2 : m.sel ? 1 : 0);
+  const order = [...meta].sort((a, b) => prio(b) - prio(a));
+  for (const m of order) {
+    const t = $(".pin-title", m.g);
+    if (!t) continue;
+    const inView = m.cx >= mapCam.x - 2 && m.cx <= mapCam.x + vw + 2 && m.cy >= mapCam.y - 2 && m.cy <= mapCam.y + vh + 2;
+    if (!inView || (!showTitles && !m.sel && !m.hov)) { t.style.display = "none"; continue; }
+    t.setAttribute("font-size", fTitle.toFixed(3));
+    t.setAttribute("stroke-width", (0.85 * pinScale).toFixed(3));
+    const estW = Math.max(4, t.textContent.length * fTitle * 0.56);
+    const estH = fTitle * 1.15;
+    const pad = 0.45 * pinScale;
+    const gap = m.r + 0.55 * pinScale;
+    // Candidate placements: right, left, top, bottom
+    const cands = [
+      { tx: m.cx + gap, ty: m.cy + fTitle * 0.34, anc: "start", x0: m.cx + gap, y0: m.cy - estH / 2, x1: m.cx + gap + estW, y1: m.cy + estH / 2 },
+      { tx: m.cx - gap, ty: m.cy + fTitle * 0.34, anc: "end", x0: m.cx - gap - estW, y0: m.cy - estH / 2, x1: m.cx - gap, y1: m.cy + estH / 2 },
+      { tx: m.cx, ty: m.cy - gap - 0.15 * pinScale, anc: "middle", x0: m.cx - estW / 2, y0: m.cy - gap - estH, x1: m.cx + estW / 2, y1: m.cy - gap },
+      { tx: m.cx, ty: m.cy + gap + estH * 0.78, anc: "middle", x0: m.cx - estW / 2, y0: m.cy + gap, x1: m.cx + estW / 2, y1: m.cy + gap + estH },
+    ];
+    let pick = null;
+    for (const k of cands) {
+      if (k.x0 < mapCam.x + 0.3 || k.x1 > mapCam.x + vw - 0.3 || k.y0 < mapCam.y + 0.3 || k.y1 > mapCam.y + vh - 0.3) continue;
+      const hitLabel = placed.some((b) => !(k.x1 + pad < b.x0 || k.x0 - pad > b.x1 || k.y1 + pad < b.y0 || k.y0 - pad > b.y1));
+      if (hitLabel) continue;
+      const hitPin = meta.some((o) => o !== m && !(k.x1 < o.cx - o.r || k.x0 > o.cx + o.r || k.y1 < o.cy - o.r || k.y0 > o.cy + o.r));
+      if (hitPin) continue;
+      pick = k; break;
+    }
+    if (!pick && (m.hov || m.sel)) pick = cands[m.cx > mapCam.x + vw * 0.65 ? 1 : 0];
+    if (pick) {
+      t.style.display = "";
+      t.setAttribute("x", pick.tx.toFixed(3));
+      t.setAttribute("y", pick.ty.toFixed(3));
+      t.setAttribute("text-anchor", pick.anc);
+      placed.push(pick);
+      if (m.hov && svg.lastElementChild !== m.g) svg.appendChild(m.g);
+    } else {
+      t.style.display = "none";
+    }
+  }
+}
+function zoomMapAt(factor, clientX, clientY) {
+  const svg = $("#town-map-svg");
+  if (!svg) return;
+  const rect = svg.getBoundingClientRect();
+  const rx = clientX != null ? (clientX - rect.left) / rect.width : 0.5;
+  const ry = clientY != null ? (clientY - rect.top) / rect.height : 0.5;
+  const oldW = MAP_W / mapCam.z, oldH = MAP_H / mapCam.z;
+  const fx = mapCam.x + rx * oldW, fy = mapCam.y + ry * oldH;
+  mapCam.z = Math.max(1, Math.min(5, mapCam.z * factor));
+  const newW = MAP_W / mapCam.z, newH = MAP_H / mapCam.z;
+  mapCam.x = fx - rx * newW;
+  mapCam.y = fy - ry * newH;
+  applyMapCam();
+}
+let mapSuppressClick = false, mapHoverId = "";
+function initTownMap() {
+  const wrap = $("#town-map-wrap"), svg = $("#town-map-svg");
+  if (!wrap || !svg) return;
+  mapHoverId = "";
+  applyMapCam();
+  const ptrs = new Map();
+  let lastDist = 0, lastMid = null, dragStart = null, dragged = false, captured = false;
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  const captureAll = () => {
+    if (captured) return;
+    captured = true;
+    for (const id of ptrs.keys()) { try { svg.setPointerCapture(id); } catch {} }
+  };
+  svg.addEventListener("pointerdown", (e) => {
+    if (e.button && e.button !== 0) return;
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ptrs.size === 1) {
+      dragStart = { x: e.clientX, y: e.clientY, cx: mapCam.x, cy: mapCam.y };
+      dragged = false; captured = false;
+    } else if (ptrs.size === 2) {
+      const [a, b] = [...ptrs.values()];
+      lastDist = dist(a, b);
+      lastMid = mid(a, b);
+      dragged = true;
+      captureAll();
+    }
+  });
+  svg.addEventListener("pointermove", (e) => {
+    if (!ptrs.has(e.pointerId)) {
+      if (ptrs.size === 0 && e.pointerType !== "touch") {
+        const pin = e.target.closest?.(".map-pin");
+        const hid = pin ? pin.dataset.id : "";
+        if (hid !== mapHoverId) { mapHoverId = hid; applyMapCam(); }
+      }
+      return;
+    }
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const rect = svg.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    if (ptrs.size === 2) {
+      const [a, b] = [...ptrs.values()];
+      const d = dist(a, b), m = mid(a, b);
+      if (lastDist > 0 && d > 0) {
+        const vw0 = MAP_W / mapCam.z, vh0 = MAP_H / mapCam.z;
+        if (lastMid) {
+          mapCam.x -= (m.x - lastMid.x) * vw0 / rect.width;
+          mapCam.y -= (m.y - lastMid.y) * vh0 / rect.height;
+        }
+        zoomMapAt(d / lastDist, m.x, m.y);
+      }
+      lastDist = d; lastMid = m;
+    } else if (ptrs.size === 1 && dragStart) {
+      const dx = e.clientX - dragStart.x, dy = e.clientY - dragStart.y;
+      if (!dragged && Math.hypot(dx, dy) > 5) dragged = true;
+      if (dragged && mapCam.z > 1) {
+        captureAll();
+        const vw = MAP_W / mapCam.z, vh = MAP_H / mapCam.z;
+        mapCam.x = dragStart.cx - dx * vw / rect.width;
+        mapCam.y = dragStart.cy - dy * vh / rect.height;
+        applyMapCam();
+      }
+    }
+  });
+  svg.addEventListener("pointerleave", () => {
+    if (mapHoverId) { mapHoverId = ""; applyMapCam(); }
+  });
+  const endPtr = (e) => {
+    if (!ptrs.has(e.pointerId)) return;
+    ptrs.delete(e.pointerId);
+    if (dragged && ptrs.size === 0) {
+      mapSuppressClick = true;
+      setTimeout(() => { mapSuppressClick = false; }, 60);
+    }
+    if (ptrs.size === 1) {
+      const [p] = [...ptrs.values()];
+      dragStart = { x: p.x, y: p.y, cx: mapCam.x, cy: mapCam.y };
+      lastDist = 0; lastMid = null;
+    } else if (ptrs.size === 0) {
+      dragStart = null; lastDist = 0; lastMid = null; captured = false;
+    }
+  };
+  svg.addEventListener("pointerup", endPtr);
+  svg.addEventListener("pointercancel", endPtr);
+  wrap.addEventListener("wheel", (e) => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    const factor = Math.exp(-e.deltaY * 0.006);
+    zoomMapAt(factor, e.clientX, e.clientY);
+  }, { passive: false });
+  svg.addEventListener("dblclick", (e) => {
+    if (S.ui.placing) return;
+    if (mapCam.z > 1.2) { mapCam.z = 1; mapCam.x = 0; mapCam.y = 0; applyMapCam(); }
+    else zoomMapAt(2.4, e.clientX, e.clientY);
+  });
+}
+function focusMapLoc(l) {
+  if (!l || l.mapX == null || l.mapY == null) return;
+  if (mapCam.z < 2.2) mapCam.z = 2.2;
+  const vw = MAP_W / mapCam.z, vh = MAP_H / mapCam.z;
+  mapCam.x = l.mapX - vw / 2;
+  mapCam.y = l.mapY - vh / 2;
+  applyMapCam();
+}
 function vMap() {
   const locs = allLocs(), mysLocs = M().locations, placing = S.ui.placing, sel = S.ui.mapSel;
   const pins = locs.filter((l) => l.mapX != null && l.mapY != null).map((l) => {
     const water = l.kind === "Yacht";
-    const left = l.mapX > 80;
-    return `<g class="map-pin ${mysLocs.includes(l) ? "mys" : ""} ${sel === l.id ? "sel" : ""} ${water ? "water" : ""}" data-act="map-pin" data-id="${esc(l.id)}">
-      <circle cx="${l.mapX}" cy="${l.mapY}" r="${water ? 1.8 : 1.5}"/>${water ? `<path d="M${l.mapX - 3},${l.mapY + 2.2} q3,1.4 6,0" stroke="var(--accent)" stroke-width=".5" fill="none"/>` : ""}
-      <text x="${left ? l.mapX - 2.3 : l.mapX + 2.3}" y="${l.mapY + 0.8}" text-anchor="${left ? "end" : "start"}">${esc(trunc(l.name.replace(/^The /, ""), 26))}</text></g>`;
+    const num = l.mapNum != null ? String(l.mapNum) : (water ? "⚓" : "★");
+    return `<g class="map-pin ${mysLocs.includes(l) ? "mys" : ""} ${sel === l.id ? "sel" : ""} ${water ? "water" : ""}" data-act="map-pin" data-id="${esc(l.id)}" data-x="${l.mapX}" data-y="${l.mapY}">
+      <circle cx="${l.mapX}" cy="${l.mapY}" r="${water ? 1.65 : 1.45}"/>${water ? `<path class="pin-wave" d="M${l.mapX - 2.2},${l.mapY + 2.1} q2.2,1.0 4.4,0" fill="none"/>` : ""}
+      <text class="pin-num" x="${l.mapX}" y="${l.mapY + 0.5}" text-anchor="middle">${esc(num)}</text>
+      <text class="pin-title" x="${l.mapX + 2.2}" y="${l.mapY + 0.6}" text-anchor="start" style="display:none">${esc(trunc(l.name.replace(/^The /, ""), 30))}</text></g>`;
   }).join("");
   const selLoc = locById(sel);
-  return `<div class="toolbar"><span class="grow muted small">${placing ? `<b style="color:var(--accent)">Tap the map to place “${esc(locName(placing))}”.</b>` : "Tap a pin for details. Filled = this mystery."}</span>
-    ${placing ? `<button class="btn" data-act="place-cancel">Cancel</button>` : `<select data-act="place-start" style="width:auto;min-height:40px"><option value="">Move a pin…</option>${locs.map((l) => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("")}</select>`}</div>
-  <div class="map-wrap"><svg viewBox="0 0 100 70" data-act="map-click" role="img" aria-label="Map of ${esc(SET().name)}">
-    <rect class="map-water" width="100" height="70"/>
-    <path d="M70,58 q6,-2 12,0 M74,64 q6,-2 12,0 M80,34 q5,-2 10,0" stroke="var(--fg)" stroke-width=".3" fill="none"/>
-    <path class="map-land" d="${landPath()}"/>
-    <path class="map-road" d="M6,8 C20,20 22,40 18,66 M18,30 C30,34 44,30 58,22 M10,46 C26,46 40,50 58,50 M30,46 C34,56 44,60 56,62 M44,32 C40,40 38,48 38,58"/>
-    <rect x="55" y="48.5" width="9" height="1.6" fill="var(--line)"/><rect x="51" y="60.5" width="11" height="1.6" fill="var(--line)"/>
-    <text class="map-label" x="85" y="34" text-anchor="middle">Brindlewood Bay</text>
-    <text class="map-label" x="4" y="5" style="font-size:2.4px;fill:var(--muted)">N ↑</text>
-    ${pins}</svg></div>
-  ${selLoc ? `<div class="card" style="margin-top:14px"><div class="card-head"><h3>${esc(selLoc.name)}</h3><a class="btn sm primary" href="#/loc/${esc(selLoc.id)}">Open</a><button class="btn sm" data-act="scene-here" data-id="${esc(selLoc.id)}">Set as scene</button></div><p class="small">${esc(selLoc.desc)}</p></div>` : ""}`;
+  const numbered = locs.filter((l) => l.mapNum != null).sort((a, b) => a.mapNum - b.mapNum);
+  const unnumbered = locs.filter((l) => l.mapNum == null);
+  const idxItem = (l) => {
+    const mys = mysLocs.includes(l);
+    const badge = l.mapNum != null ? l.mapNum : (l.kind === "Yacht" ? "⚓" : "★");
+    return `<button type="button" class="map-idx-item ${l.src === "pdf" ? "loc-pdf" : "loc-extra"} ${sel === l.id ? "sel" : ""} ${mys ? "mys" : ""}" data-act="map-idx" data-id="${esc(l.id)}"><span class="map-idx-num">${esc(badge)}</span><span class="map-idx-name">${esc(l.name)}</span></button>`;
+  };
+  return `<div class="toolbar"><span class="grow muted small">${placing ? `<b style="color:var(--accent)">Tap the map to pin “${esc(locName(placing))}”.</b>` : "Pinch or zoom to reveal full titles. Tap a pin or number to inspect."}</span>
+    ${placing ? `<button class="btn" data-act="place-cancel">Cancel</button>` : `<select data-act="place-start" style="width:auto;min-height:40px"><option value="">Move a pin…</option>${locs.map((l) => `<option value="${esc(l.id)}">${l.mapNum != null ? l.mapNum + ". " : ""}${esc(l.name)}</option>`).join("")}</select>`}</div>
+  <div class="map-wrap map-zoomable" id="town-map-wrap">
+    <svg id="town-map-svg" viewBox="0 0 ${MAP_W} ${MAP_H}" data-act="map-click" role="img" aria-label="Map of ${esc(SET().name)}">
+      <image href="img/brindlewood-bay-map.webp" width="${MAP_W}" height="${MAP_H}" preserveAspectRatio="xMidYMid meet"/>
+      ${pins}
+    </svg>
+    <div class="map-ctrls" aria-label="Map zoom controls">
+      <button type="button" data-act="map-zoom-in" aria-label="Zoom in">+</button>
+      <button type="button" data-act="map-zoom-reset" id="map-zoom-val" aria-label="Reset zoom">${Math.round(mapCam.z * 100)}%</button>
+      <button type="button" data-act="map-zoom-out" aria-label="Zoom out">−</button>
+    </div>
+  </div>
+  ${selLoc ? `<div class="card" style="margin-top:14px"><div class="card-head"><h3>${selLoc.mapNum != null ? `${selLoc.mapNum}. ` : ""}${esc(selLoc.name)}</h3><a class="btn sm primary" href="#/loc/${esc(selLoc.id)}">Open</a><button class="btn sm" data-act="scene-here" data-id="${esc(selLoc.id)}">Set as scene</button></div><p class="small">${esc(selLoc.desc || "No description yet.")}</p></div>` : ""}
+  <div class="map-index-wrap">
+    <div class="section-label">Town directory</div>
+    <div class="map-index">${numbered.map(idxItem).join("")}</div>
+    ${unnumbered.length ? `<div class="section-label" style="margin-top:12px">Landmarks &amp; case locations</div><div class="map-index">${unnumbered.map(idxItem).join("")}</div>` : ""}
+  </div>`;
 }
 
 const YACHT_ZONES = [
@@ -465,26 +713,26 @@ function yachtSvg(l) {
 }
 function vLoc(id) {
   const l = locById(id), m = M();
-  if (!l) return `<div class="empty">Location not found. <a href="#/town/places">Back</a></div>`;
+  if (!l) return `<div class="empty">No such place on the map. <a href="#/town/places">Back</a></div>`;
   const clues = m.clues.filter((c) => (c.where || []).includes(id));
   const paint = [...(l.paint || [])];
   m.paint.filter((q) => q.locationId === id && !paint.includes(q.q)).forEach((q) => paint.push(q.q));
   const zs = S.ui.zoneSel;
-  return `<div class="page-head"><div class="grow"><div class="eyebrow">${esc(l.kind || "Location")}${m.locations.includes(l) ? " · This mystery" : ""}</div><h1>${esc(l.name)} ${srcBadge(l)}</h1></div>
+  return `<div class="page-head"><div class="grow"><div class="eyebrow">${esc(l.kind || "Location")}${m.locations.includes(l) ? " · This case" : ""}</div><h1>${esc(l.name)} ${srcBadge(l)}</h1></div>
     <div class="btn-row"><button class="btn primary" data-act="scene-here" data-id="${esc(id)}">Set as scene</button><button class="btn" data-act="edit-loc" data-id="${esc(id)}">Edit</button></div></div>
   <div class="grid cols-2">
-    <div class="card">${block("Description", l.desc)}${block("Keeper details", l.details)}
+    <div class="card">${block("Description", l.desc)}${block("Keeper's eye", l.details)}
       ${paint.length ? `<div class="section-label">Paint the scene</div>${paint.map((q) => `<div class="quote">${esc(q)}</div>`).join("")}` : ""}</div>
-    <div class="card"><h3>Clues that could surface here</h3><ul class="list">${clues.map((c) => clueRow(c)).join("") || `<li class="muted">No suggested clues — any clue can appear anywhere.</li>`}</ul></div>
+    <div class="card"><h3>Clues likely to surface here</h3><ul class="list">${clues.map((c) => clueRow(c)).join("") || `<li class="muted">None earmarked – though any clue can turn up anywhere.</li>`}</ul></div>
   </div>
   ${l.map === "yacht" ? `<h2 style="margin-top:8px">Deck plan</h2>${yachtSvg(l)}` : ""}
-  ${(l.areas || []).length ? `<div class="card" style="margin-top:14px"><h3>Areas</h3><ul class="list">${l.areas.map((a, i) => `<li class="${zs === i ? "sel" : ""}" id="area-${i}"><div class="body"><b>${esc(a.name)}</b><div class="small">${esc(a.desc)}</div></div></li>`).join("")}</ul></div>` : ""}`;
+  ${(l.areas || []).length ? `<div class="card" style="margin-top:14px"><h3>Rooms & decks</h3><ul class="list">${l.areas.map((a, i) => `<li class="${zs === i ? "sel" : ""}" id="area-${i}"><div class="body"><b>${esc(a.name)}</b><div class="small">${esc(a.desc)}</div></div></li>`).join("")}</ul></div>` : ""}`;
 }
 
 /* ---------------- Views: Mavens ---------------- */
 function vMavens() {
   const sys = SYS();
-  return `<div class="page-head"><div class="grow"><div class="eyebrow">Players</div><h1>${esc(sys.pcTitle || "Maven")}s</h1></div><button class="btn primary" data-act="add-maven">+ ${esc(sys.pcTitle || "Maven")}</button></div>
+  return `<div class="page-head"><div class="grow"><div class="eyebrow">The Sleuths</div><h1>${esc(sys.pcTitle || "Maven")}s</h1></div><button class="btn primary" data-act="add-maven">+ ${esc(sys.pcTitle || "Maven")}</button></div>
   ${S.mavens.length ? `<div class="grid cols-2">${S.mavens.map((mv) => `<div class="card">
     <div class="card-head"><div style="flex:1"><h2 style="margin:0">${esc(mv.name)}</h2><div class="muted small">${esc(mv.player ? "Played by " + mv.player : "")}</div></div><button class="btn sm" data-act="edit-maven" data-id="${esc(mv.id)}">Edit</button></div>
     <div class="attrs">${sys.attributes.map((a) => `<div class="attr"><div class="v">${(mv.attrs?.[a] ?? 0) >= 0 ? "+" : ""}${mv.attrs?.[a] ?? 0}</div><div class="k">${esc(a)}</div></div>`).join("")}</div>
@@ -492,8 +740,8 @@ function vMavens() {
     <div class="section-label">Conditions</div><div class="chips">${(mv.conditions || []).map((c, i) => `<span class="chip">${esc(c)}<button data-act="cond-del" data-id="${esc(mv.id)}" data-i="${i}">×</button></span>`).join("")}<button class="chip" data-act="cond-add" data-id="${esc(mv.id)}">+ Condition</button></div>
     <div class="section-label">Crowns of the Void · ${(mv.crowns || []).length}/${sys.crownsMax}</div><div class="boxes">${Array.from({ length: sys.crownsMax }, (_, i) => `<span class="box crown ${i < (mv.crowns || []).length ? "on" : ""}"></span>`).join("")}</div>
     ${(mv.crowns || []).length ? `<ul class="steps">${mv.crowns.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>` : ""}
-    ${block("Cozy activity", mv.cozy)}${block("Advances", (mv.advances || []).join("\n"))}${block("Notes", mv.notes)}
-  </div>`).join("")}</div>` : `<div class="empty"><p>No ${esc(sys.pcTitle || "Maven")}s yet.</p><button class="btn primary" data-act="add-maven">Add the first one</button></div>`}`;
+    ${block("Cosy activity", mv.cozy)}${block("Advances", (mv.advances || []).join("\n"))}${block("Notes", mv.notes)}
+  </div>`).join("")}</div>` : `<div class="empty"><p>No ${esc(sys.pcTitle || "Maven")}s on the register yet.</p><button class="btn primary" data-act="add-maven">Add the first</button></div>`}`;
 }
 
 /* ---------------- Views: Rules ---------------- */
@@ -506,13 +754,13 @@ function vRules() {
     <div>${cats.map((cat) => `<div class="card"><h2>${esc(cat)}</h2>${sys.moves.filter((m) => (m.category || "Moves") === cat).map((mv) => moveHtml(mv, true)).join("")}</div>`).join("")}
       <div class="card"><h2>End-of-session questions</h2><ol class="steps">${sys.endOfSession.map((q) => `<li>${esc(q)}</li>`).join("")}</ol></div></div>
     <div>${sys.rules.map((r) => `<div class="card"><div class="card-head"><h2>${esc(r.title)}</h2><button class="btn sm ghost" data-act="edit-rule" data-id="${esc(r.id)}">Edit</button></div><div class="pre">${esc(r.text)}</div></div>`).join("")}
-      <div class="card"><h2>Theorize odds</h2><p class="small muted">2d6 + modifier (clues − complexity).</p>${oddsTable()}</div></div>
+      <div class="card"><h2>Theorise odds</h2><p class="small muted">2d6 + modifier (clues − complexity).</p>${oddsTable()}</div></div>
   </div>`;
 }
 function moveHtml(mv, editable, open) {
   return `<details class="move" ${open ? "open" : ""}><summary>${esc(mv.name)}</summary>
     ${mv.trigger ? `<div class="trigger">${esc(mv.trigger)}</div>` : ""}<div class="pre">${esc(mv.text)}</div>
-    ${mv.gm ? `<div class="gm"><b>Keeper tip:</b> ${esc(mv.gm)}</div>` : ""}
+    ${mv.gm ? `<div class="gm"><b>Keeper's note:</b> ${esc(mv.gm)}</div>` : ""}
     ${editable ? `<div class="btn-row" style="margin-top:8px"><button class="btn sm ghost" data-act="edit-move" data-id="${esc(mv.id)}">Edit</button></div>` : ""}</details>`;
 }
 function dist2d6() { const d = {}; for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) d[a + b] = (d[a + b] || 0) + 1; return d; }
@@ -538,17 +786,17 @@ function vLibrary() {
     <div class="card"><div class="card-head"><h2>Settings (towns)</h2><button class="btn sm" data-act="new-setting">+ New</button></div>
       <ul class="list">${S.settings.map((s) => `<li><div class="body"><b>${esc(s.name)}</b><div class="meta">${esc(byId(S.systems, s.systemId)?.name || "")} · ${s.locations.length} locations · ${s.npcs.length} townsfolk</div></div><button class="btn sm ghost danger" data-act="del-setting" data-id="${esc(s.id)}">Delete</button></li>`).join("")}</ul></div>
     <div class="card"><div class="card-head"><h2>Game systems</h2><button class="btn sm" data-act="new-system">+ New</button></div>
-      <p class="small muted">For other Carved-in-Brindlewood games (The Between, Public Access, your own hacks) create a system, set its ability names and moves, then point a setting at it.</p>
+      <p class="small muted">Running another Carved-in-Brindlewood game (The Between, Public Access, a home brew)? Add a system, name its abilities and moves, then point a town at it.</p>
       <ul class="list">${S.systems.map((s) => `<li><div class="body"><b>${esc(s.name)}</b><div class="meta">${s.moves.length} moves · ${esc(s.attributes.join(", "))}</div></div><button class="btn sm ghost danger" data-act="del-system" data-id="${esc(s.id)}">Delete</button></li>`).join("")}</ul></div>
     <div class="card"><h2>Backup & sharing</h2>
-      <p class="small">Everything is stored on this device only. Export regularly — especially before clearing Safari data — and import to move between iPad and iPhone.</p>
-      <div class="btn-row"><button class="btn primary" data-act="export">Export everything</button><button class="btn" data-act="export-mystery">Export this mystery</button><label class="btn">Import…<input type="file" accept="application/json,.json" data-act="import" hidden></label></div>
+      <p class="small">Everything stays strictly on this device. Export often – especially before clearing Safari data – and import to carry a case between iPad and iPhone.</p>
+      <div class="btn-row"><button class="btn primary" data-act="export">Export everything</button><button class="btn" data-act="export-mystery">Export this case</button><label class="btn">Import…<input type="file" accept="application/json,.json" data-act="import" hidden></label></div>
       <div class="hr"></div>
-      <div class="btn-row"><button class="btn" data-act="reset-play">Reset session state</button><button class="btn" data-act="restore-dad">Restore “Dad Overboard”</button><button class="btn ghost danger" data-act="factory">Erase all & reload defaults</button></div>
-      <p class="small muted" style="margin-top:10px">Tip: on iPad, tap Share → Add to Home Screen to install. It then works fully offline.</p></div>
+      <div class="btn-row"><button class="btn" data-act="reset-play">Reset session state</button><button class="btn" data-act="restore-dad">Restore “Dad Overboard”</button><button class="btn ghost danger" data-act="factory">Wipe all & reload defaults</button></div>
+      <p class="small muted" style="margin-top:10px">On iPad: Share → Add to Home Screen. It'll run offline from there.</p></div>
     <div class="card"><h2>On-device AI <span class="badge">experimental</span></h2>
-      <p class="small">A small language model (SmolLM2 360M) that runs on this device: NPC line ideas, scene details, ideas for how a clue turns up, and townsfolk names. Nothing is sent anywhere. One-time download of about ${AI?.SIZE_MB || 400} MB, then it works offline.</p>
-      <p class="small muted">It's tiny, so results are rough and often miss. Treat them as prompts, not canon. It never sees the solutions.</p>
+      <p class="small">A compact local model (SmolLM2 360M) for stray NPC lines, scene details, clue hooks, and village names. Nothing leaves this device. One-time ~${AI?.SIZE_MB || 400} MB download, then offline.</p>
+      <p class="small muted">It's small, so it's rough and misses often. Treat its output as kindling, not canon. It never sees the solutions.</p>
       <p class="small"><b id="aiStatus">${esc(aiStatusText())}</b></p>
       <div class="btn-row">${!AI?.supported ? "" : !S.ui.aiOn ? `<button class="btn primary" data-act="ai-enable">${aiDownloaded ? "Turn on" : "Turn on & download"}</button>` : `<button class="btn" data-act="ai-disable">Turn off</button>`}
         ${AI?.supported && (aiDownloaded || S.ui.aiOn) ? `<button class="btn ghost danger" data-act="ai-delete">Delete model</button>` : ""}</div></div>
@@ -611,27 +859,27 @@ const optLocs = (blank) => () => [...(blank ? [{ v: "", l: blank }] : []), ...al
 const optClues = () => M().clues.map((c) => ({ v: c.id, l: (c.type === "void" ? "◎ " : "") + trunc(c.text, 50) }));
 const SCH = {
   npc: [
-    { key: "name", label: "Name" }, { key: "role", label: "Role / one-liner" }, { key: "quote", label: "Signature quote", type: "textarea", rows: 2 },
-    { key: "look", label: "Look", type: "textarea", rows: 2 }, { key: "personality", label: "Personality", type: "textarea", rows: 2 },
-    { key: "life", label: "Their life right now (not the murder)", type: "textarea", rows: 3 }, { key: "guarded", label: "If the murder comes up", type: "textarea", rows: 2 },
-    { key: "voice", label: "Voice" }, { key: "mannerism", label: "Mannerism" }, { key: "wants", label: "Wants", type: "textarea", rows: 2 },
+    { key: "name", label: "Name" }, { key: "role", label: "Role / one-liner" }, { key: "quote", label: "Signature line", type: "textarea", rows: 2 },
+    { key: "look", label: "Look", type: "textarea", rows: 2 }, { key: "personality", label: "Manner", type: "textarea", rows: 2 },
+    { key: "life", label: "Their business right now (not the murder)", type: "textarea", rows: 3 }, { key: "guarded", label: "If the murder comes up", type: "textarea", rows: 2 },
+    { key: "voice", label: "Voice" }, { key: "mannerism", label: "Tell" }, { key: "wants", label: "Wants", type: "textarea", rows: 2 },
     { key: "hides", label: "Hides (Keeper only)", type: "textarea", rows: 2 }, { key: "prompts", label: "Ways to play them", type: "list", long: true }, { key: "notes", label: "Notes", type: "textarea", rows: 3 },
   ],
   loc: [
     { key: "name", label: "Name" }, { key: "kind", label: "Kind", placeholder: "Shop, Waterfront, Yacht…" }, { key: "desc", label: "Description (read-aloud)", type: "textarea" },
-    { key: "details", label: "Keeper details", type: "textarea" }, { key: "paint", label: "Paint-the-scene questions", type: "list", long: true },
-    { key: "areas", label: "Areas / rooms", type: "rows", fields: [{ key: "name", label: "Area" }, { key: "desc", label: "Description", type: "textarea" }] },
+    { key: "details", label: "Keeper's eye", type: "textarea" }, { key: "paint", label: "Paint-the-scene questions", type: "list", long: true },
+    { key: "areas", label: "Rooms & decks", type: "rows", fields: [{ key: "name", label: "Area" }, { key: "desc", label: "Description", type: "textarea" }] },
     { key: "map", label: "Diagram", type: "select", options: () => [{ v: "", l: "None" }, { v: "yacht", l: "Yacht deck plan (uses first 8 areas)" }] },
     { key: "mapX", label: "Town map X (0–100)", type: "number" }, { key: "mapY", label: "Town map Y (0–70)", type: "number" },
   ],
   clue: [
     { key: "text", label: "Clue (describe without interpreting)", type: "textarea", rows: 3 },
     { key: "type", label: "Type", type: "select", options: () => [{ v: "clue", l: "Clue" }, { v: "void", l: "Void clue" }] },
-    { key: "where", label: "Could surface at", type: "multi", options: optLocs() }, { key: "points", label: "Might point to", type: "multi", options: optNpcs() },
-    { key: "notes", label: "Keeper notes", type: "textarea", rows: 3 },
+    { key: "where", label: "Could surface at", type: "multi", options: optLocs() }, { key: "points", label: "Might implicate", type: "multi", options: optNpcs() },
+    { key: "notes", label: "Keeper's notes", type: "textarea", rows: 3 },
   ],
   threat: [
-    { key: "name", label: "Name" }, { key: "desc", label: "What it is", type: "textarea", rows: 2 }, { key: "segments", label: "Clock segments", type: "number" },
+    { key: "name", label: "Name" }, { key: "desc", label: "What's brewing", type: "textarea", rows: 2 }, { key: "segments", label: "Clock segments", type: "number" },
     { key: "trigger", label: "Tick when…", type: "textarea", rows: 2 },
     { key: "steps", label: "Steps (one per segment)", type: "list" },
   ],
@@ -648,21 +896,21 @@ const SCH = {
   mystery: [
     { key: "title", label: "Title" }, { key: "complexity", label: "Complexity", type: "number" },
     { key: "settingId", label: "Setting", type: "select", options: () => S.settings.map((s) => ({ v: s.id, l: s.name })) },
-    { key: "presenting", label: "Presenting the mystery", type: "textarea", rows: 2 }, { key: "hook", label: "Hook", type: "textarea", rows: 6 },
-    { key: "establishing", label: "Establishing question", type: "textarea", rows: 2 }, { key: "openingLocationId", label: "Opening location", type: "select", options: optLocs("—") },
-    { key: "backstory", label: "Keeper's background", type: "textarea", rows: 6 },
-    { key: "timeline", label: "The night — what's certain, and what's loose", type: "textarea", rows: 10 },
+    { key: "presenting", label: "Opening the case", type: "textarea", rows: 2 }, { key: "hook", label: "Hook", type: "textarea", rows: 6 },
+    { key: "establishing", label: "Establishing question", type: "textarea", rows: 2 }, { key: "openingLocationId", label: "Opening location", type: "select", options: optLocs("–") },
+    { key: "backstory", label: "Keeper's dossier", type: "textarea", rows: 6 },
+    { key: "timeline", label: "That night – what's fixed, and what's loose", type: "textarea", rows: 10 },
     { key: "paint", label: "Paint-the-scene questions", type: "rows", fields: [{ key: "locationId", label: "Location", type: "select", options: optLocs("Anywhere") }, { key: "q", label: "Question", type: "textarea" }] },
-    { key: "victimId", label: "Victim", type: "select", options: optNpcs("—") }, { key: "suspects", label: "Suspects", type: "multi", options: optNpcs() },
-    { key: "featuredTownsfolk", label: "Townsfolk in this mystery", type: "multi", options: () => SET().npcs.map((n) => ({ v: n.id, l: n.name })) },
+    { key: "victimId", label: "The deceased", type: "select", options: optNpcs("–") }, { key: "suspects", label: "Suspects", type: "multi", options: optNpcs() },
+    { key: "featuredTownsfolk", label: "Townsfolk in this case", type: "multi", options: () => SET().npcs.map((n) => ({ v: n.id, l: n.name })) },
     { key: "complications", label: "Complications & twists", type: "list", long: true },
   ],
   maven: () => [
     { key: "name", label: "Name" }, { key: "player", label: "Player" }, { key: "attrs", label: "Abilities", type: "attrs", attrs: () => SYS().attributes },
-    { key: "xp", label: "XP", type: "number" }, { key: "cozy", label: "Cozy activity" }, { key: "conditions", label: "Conditions", type: "list" },
+    { key: "xp", label: "XP", type: "number" }, { key: "cozy", label: "Cosy activity" }, { key: "conditions", label: "Conditions", type: "list" },
     { key: "crowns", label: "Crowns of the Void taken", type: "list" }, { key: "advances", label: "Advances taken", type: "list" }, { key: "notes", label: "Notes", type: "textarea" },
   ],
-  move: [{ key: "name", label: "Name" }, { key: "category", label: "Category" }, { key: "trigger", label: "Trigger", type: "textarea", rows: 2 }, { key: "text", label: "Effect", type: "textarea", rows: 7 }, { key: "gm", label: "Keeper tip", type: "textarea", rows: 3 }],
+  move: [{ key: "name", label: "Name" }, { key: "category", label: "Category" }, { key: "trigger", label: "Trigger", type: "textarea", rows: 2 }, { key: "text", label: "Effect", type: "textarea", rows: 7 }, { key: "gm", label: "Keeper's note", type: "textarea", rows: 3 }],
   rule: [{ key: "title", label: "Title" }, { key: "text", label: "Text", type: "textarea", rows: 10 }],
   system: [
     { key: "name", label: "Game name" }, { key: "gmTitle", label: "GM title" }, { key: "pcTitle", label: "Player character title" },
@@ -692,13 +940,13 @@ function openClue(id) {
   const m = M(), c = byId(m.clues, id), f = P().found[id] || {};
   if (!c) return;
   openModal(`<form class="modal-inner" data-form="clue" data-id="${esc(id)}"><div class="modal-head"><h2>${c.type === "void" ? "◎ Void clue" : "Clue"}</h2><button type="button" class="icon-btn" data-act="modal-close">✕</button></div>
-    <div class="modal-body"><div class="quote big">${esc(c.text)}</div>${block("Keeper notes", c.notes)}
+    <div class="modal-body"><div class="quote big">${esc(c.text)}</div>${block("Keeper's notes", c.notes)}
       <div class="chips" style="margin:8px 0 14px">${(c.where || []).map(locLink).join("")}${(c.points || []).map(npcLink).join("")}</div>
       <div class="hr"></div>
       <div class="field"><label class="chip" style="cursor:pointer"><input type="checkbox" name="found" ${P().found[id] ? "checked" : ""}> Found</label></div>
-      <div class="field"><label>Found by</label>${S.mavens.length ? `<select name="by"><option value="">—</option>${S.mavens.map((mv) => `<option ${f.by === mv.name ? "selected" : ""}>${esc(mv.name)}</option>`).join("")}</select>` : `<input type="text" name="by" value="${esc(f.by || "")}" placeholder="Maven name">`}</div>
-      <div class="field"><label>Where</label><select name="where"><option value="">—</option>${allLocs().map((l) => `<option value="${esc(l.id)}" ${(f.where || P().scene.locationId) === l.id ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select></div>
-      <div class="field"><label>How it came up</label><input type="text" name="note" value="${esc(f.note || "")}" placeholder="e.g. Rolled up behind the pollock"></div>
+      <div class="field"><label>Found by</label>${S.mavens.length ? `<select name="by"><option value="">–</option>${S.mavens.map((mv) => `<option ${f.by === mv.name ? "selected" : ""}>${esc(mv.name)}</option>`).join("")}</select>` : `<input type="text" name="by" value="${esc(f.by || "")}" placeholder="Maven's name">`}</div>
+      <div class="field"><label>Where</label><select name="where"><option value="">–</option>${allLocs().map((l) => `<option value="${esc(l.id)}" ${(f.where || P().scene.locationId) === l.id ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select></div>
+      <div class="field"><label>How it surfaced</label><input type="text" name="note" value="${esc(f.note || "")}" placeholder="eg Rolled up behind the pollock"></div>
     </div>
     <div class="modal-foot"><button type="button" class="btn ghost" data-act="edit-clue" data-id="${esc(id)}">Edit clue</button>${aiOn() && c.type !== "void" ? `<button type="button" class="btn ghost" data-act="ai-clue" data-id="${esc(id)}">Ideas</button>` : ""}<span class="spacer"></span><button type="button" class="btn" data-act="modal-close">Cancel</button><button class="btn primary">Save</button></div></form>`);
 }
@@ -707,7 +955,7 @@ function markClue(id, on, extra = {}) {
   if (on) {
     const was = !!p.found[id];
     p.found[id] = { ...(p.found[id] || {}), at: p.found[id]?.at || nowIso(), where: p.found[id]?.where || p.scene.locationId || "", ...extra };
-    if (!was) log(`${c.type === "void" ? "Void clue" : "Clue"}: ${c.text}${extra.by ? " — " + extra.by : ""}`, c.type === "void" ? "void" : "clue");
+    if (!was) log(`${c.type === "void" ? "Void clue" : "Clue"}: ${c.text}${extra.by ? " – " + extra.by : ""}`, c.type === "void" ? "void" : "clue");
   } else if (p.found[id]) { delete p.found[id]; }
 }
 
@@ -716,26 +964,26 @@ function openTheorize(keep) {
   const foundClues = m.clues.filter((c) => p.found[c.id]);
   const n = t.clues.filter((id) => p.found[id]).length, mod = n - m.complexity;
   const sols = m.solutions.map((s) => ({ s, k: s.clues.filter((id) => t.clues.includes(id)).length + (t.culprit && s.culprit === t.culprit ? 2 : 0) })).filter((x) => x.k > 0).sort((a, b) => b.k - a.k).slice(0, 3);
-  openModal(`<form class="modal-inner" data-form="theory"><div class="modal-head"><h2>Theorize</h2><button type="button" class="icon-btn" data-act="modal-close">✕</button></div>
+  openModal(`<form class="modal-inner" data-form="theory"><div class="modal-head"><h2>Theorise</h2><button type="button" class="icon-btn" data-act="modal-close">✕</button></div>
     <div class="modal-body">
       <div style="display:flex;gap:18px;align-items:center;margin-bottom:6px"><div><div class="big-num">${mod >= 0 ? "+" : ""}${mod}</div><div class="small muted">${n} clue${n === 1 ? "" : "s"} − complexity ${m.complexity}</div></div><div style="flex:1">${oddsHtml(mod)}</div></div>
-      <div class="field"><label>Culprit</label><select name="culprit" data-act="theory-field"><option value="">— (who did it?)</option>${allNpcs().map((x) => `<option value="${esc(x.id)}" ${t.culprit === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div>
-      <div class="field"><label>The theory (how & why)</label><textarea name="text" rows="3" data-act="theory-field" placeholder="Jot the players' theory as they explain it…">${esc(t.text)}</textarea></div>
-      <div class="field"><div class="lbl">Clues the theory accounts for — tap as the players explain</div>
-        <div class="multi" style="max-height:300px">${foundClues.map((c) => `<label><input type="checkbox" data-act="theory-clue" value="${esc(c.id)}" ${t.clues.includes(c.id) ? "checked" : ""}>${c.type === "void" ? "◎ " : ""}${esc(trunc(c.text, 60))}</label>`).join("") || `<span class="muted small">No clues found yet.</span>`}</div></div>
-      ${sols.length ? `<div class="section-label">Closest prepared theories</div>${sols.map(({ s }) => `<div class="small" style="margin-bottom:6px"><b>${esc(s.title)}</b> — ${esc(trunc(s.method, 140))}</div>`).join("")}` : ""}
+      <div class="field"><label>Culprit</label><select name="culprit" data-act="theory-field"><option value="">– (who did it?)</option>${allNpcs().map((x) => `<option value="${esc(x.id)}" ${t.culprit === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div>
+      <div class="field"><label>The theory (how & why)</label><textarea name="text" rows="3" data-act="theory-field" placeholder="Jot the Mavens' case as they lay it out…">${esc(t.text)}</textarea></div>
+      <div class="field"><div class="lbl">Clues the theory explains – tick each as they account for it</div>
+        <div class="multi" style="max-height:300px">${foundClues.map((c) => `<label><input type="checkbox" data-act="theory-clue" value="${esc(c.id)}" ${t.clues.includes(c.id) ? "checked" : ""}>${c.type === "void" ? "◎ " : ""}${esc(trunc(c.text, 60))}</label>`).join("") || `<span class="muted small">No clues on the table yet.</span>`}</div></div>
+      ${sols.length ? `<div class="section-label">Nearest working theories</div>${sols.map(({ s }) => `<div class="small" style="margin-bottom:6px"><b>${esc(s.title)}</b> – ${esc(trunc(s.method, 140))}</div>`).join("")}` : ""}
       <div class="field" style="margin-top:12px"><label>Roll total (optional)</label><input type="number" inputmode="numeric" name="roll" placeholder="2d6 + ${mod}"></div>
-      <div class="note-banner">${esc(byId(SYS().moves, "mv-theorize")?.text || "12+ right & caught · 10–11 right, wrinkle · 7–9 right, culprit gets upper hand · 6− wrong")}</div>
+      <div class="note-banner">${esc(byId(SYS().moves, "mv-theorize")?.text || "12+ right & caught cleanly · 10–11 right, with a wrinkle · 7–9 right, culprit takes the upper hand · 6− wrong")}</div>
     </div>
-    <div class="modal-foot"><button type="button" class="btn ghost" data-act="theory-clear">Clear</button><span class="spacer"></span><button class="btn primary">Log theory</button></div></form>`, keep);
+    <div class="modal-foot"><button type="button" class="btn ghost" data-act="theory-clear">Clear</button><span class="spacer"></span><button class="btn primary">File theory</button></div></form>`, keep);
 }
-function bandFor(total) { return total >= 12 ? "12+ — right, caught cleanly" : total >= 10 ? "10–11 — right, with a wrinkle" : total >= 7 ? "7–9 — right, culprit gets the upper hand" : "6− — wrong"; }
+function bandFor(total) { return total >= 12 ? "12+ – right, caught cleanly" : total >= 10 ? "10–11 – right, with a wrinkle" : total >= 7 ? "7–9 – right, culprit takes the upper hand" : "6− – wrong"; }
 
 function openScene() {
   const sc = P().scene;
   openModal(`<form class="modal-inner" data-form="scene"><div class="modal-head"><h2>Set the scene</h2><button type="button" class="icon-btn" data-act="modal-close">✕</button></div>
-    <div class="modal-body"><div class="field"><label>Location</label><select name="loc"><option value="">—</option>${allLocs().map((l) => `<option value="${esc(l.id)}" ${sc.locationId === l.id ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select></div>
-    <div class="field"><div class="lbl">Who's here</div><div class="multi">${castOf().concat(SET().npcs.filter((n) => !castOf().includes(n))).map((n) => `<label><input type="checkbox" data-multi="npcs" value="${esc(n.id)}" ${sc.npcs.includes(n.id) ? "checked" : ""}>${esc(n.name)}</label>`).join("")}</div></div></div>
+    <div class="modal-body"><div class="field"><label>Location</label><select name="loc"><option value="">–</option>${allLocs().map((l) => `<option value="${esc(l.id)}" ${sc.locationId === l.id ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select></div>
+    <div class="field"><div class="lbl">Who's present</div><div class="multi">${castOf().concat(SET().npcs.filter((n) => !castOf().includes(n))).map((n) => `<label><input type="checkbox" data-multi="npcs" value="${esc(n.id)}" ${sc.npcs.includes(n.id) ? "checked" : ""}>${esc(n.name)}</label>`).join("")}</div></div></div>
     <div class="modal-foot"><span class="spacer"></span><button type="button" class="btn" data-act="modal-close">Cancel</button><button class="btn primary">Set scene</button></div></form>`);
 }
 function setScene(locId, npcs) {
@@ -765,7 +1013,7 @@ function openRecap(session) {
   const sessions = [...new Set(p.log.map((e) => e.session || 1))].sort((a, b) => a - b);
   openModal(`<div class="modal-inner"><div class="modal-head"><h2>Session ${session} recap</h2><button class="icon-btn" data-act="modal-close">✕</button></div>
     <div class="modal-body">${sessions.length > 1 ? `<div class="seg-ctl" style="margin-bottom:10px">${sessions.map((s) => `<button class="${s === session ? "on" : ""}" data-act="recap" data-v="${s}">${s}</button>`).join("")}</div>` : ""}
-      ${r.parts.map(([h, xs]) => `<div class="section-label">${esc(h)}</div><ul class="list">${xs.map((x) => `<li><div class="body">${esc(x)}</div></li>`).join("")}</ul>`).join("") || `<p class="muted">Nothing logged in this session yet.</p>`}</div>
+      ${r.parts.map(([h, xs]) => `<div class="section-label">${esc(h)}</div><ul class="list">${xs.map((x) => `<li><div class="body">${esc(x)}</div></li>`).join("")}</ul>`).join("") || `<p class="muted">Nothing filed for this session yet.</p>`}</div>
     <div class="modal-foot"><span class="spacer"></span><button class="btn" data-act="recap-copy" data-v="${session}">Copy text</button><button class="btn primary" data-act="modal-close">Done</button></div></div>`);
 }
 
@@ -777,11 +1025,11 @@ const mb = (b) => Math.round((b || 0) / 1e6);
 function aiStatusText() {
   if (!AI?.supported) return "Not supported in this browser.";
   const s = AI.state;
-  if (s.status === "loading") return s.total ? `Downloading / loading model… ${mb(s.loaded)} of ${mb(s.total)} MB` : "Loading model…";
-  if (s.status === "error") return "Problem: " + s.error;
-  if (s.status === "ready") return `Model loaded (${AI.device === "webgpu" ? "GPU" : "CPU"}).`;
-  if (!S.ui.aiOn) return aiDownloaded ? "Off. Model is downloaded." : "Off.";
-  return aiDownloaded ? "On. Model downloaded; loads when first used." : "On. Model not downloaded yet.";
+  if (s.status === "loading") return s.total ? `Fetching model… ${mb(s.loaded)} of ${mb(s.total)} MB` : "Loading model…";
+  if (s.status === "error") return "Snag: " + s.error;
+  if (s.status === "ready") return `Model ready (${AI.device === "webgpu" ? "GPU" : "CPU"}).`;
+  if (!S.ui.aiOn) return aiDownloaded ? "Off. Model is on this device." : "Off.";
+  return aiDownloaded ? "On. Model on device; loads on first call." : "On. Model not downloaded yet.";
 }
 function aiNoteLine() {
   return !AI || AI.state.status === "ready" ? "" : aiStatusText();
@@ -822,9 +1070,9 @@ function renderAi() {
     <div class="modal-body">${v.intro ? `<p class="small muted">${esc(v.intro)}</p>` : ""}
       <div class="small muted" id="aiModalStatus">${esc(aiNoteLine())}</div>
       ${v.groups.map((g, gi) => `${g.label ? `<div class="section-label">${esc(g.label)}</div>` : ""}<ul class="list">${g.results.map((r, ri) =>
-        `<li><div class="body">${r.busy ? `<span class="muted">Writing…</span>` : r.err ? `<span class="muted">Failed: ${esc(r.err)}</span>` : r.text ? esc(r.text) : `<span class="muted">(nothing usable — try More)</span>`}</div>
+        `<li><div class="body">${r.busy ? `<span class="muted">Drafting…</span>` : r.err ? `<span class="muted">Failed: ${esc(r.err)}</span>` : r.text ? esc(r.text) : `<span class="muted">(nothing usable – try More)</span>`}</div>
         ${!r.busy && r.text ? `<button class="btn sm ${r.used ? "" : "ghost"}" data-act="ai-use" data-g="${gi}" data-i="${ri}" ${r.used ? "disabled" : ""}>${r.used ? "✓" : g.use === "npc" ? "Add to town" : "Log"}</button>` : ""}</li>`).join("")}</ul>`).join("")}
-      <p class="small muted" style="margin-top:10px">Small on-device model: expect odd or off-topic results. Use what helps, ignore the rest.</p></div>
+      <p class="small muted" style="margin-top:10px">Tiny local model – expect the odd non sequitur. Keep what sparks; bin the rest.</p></div>
     <div class="modal-foot"><span class="spacer"></span>${busy ? `<button class="btn" data-act="ai-stop">Stop</button>` : `<button class="btn" data-act="ai-more">More</button>`}<button class="btn primary" data-act="modal-close">Done</button></div></div>`, true);
 }
 function aiCheck() { AI?.isDownloaded().then((d) => { if (d !== aiDownloaded) { aiDownloaded = d; if (location.hash.startsWith("#/library")) render(); } }); }
@@ -851,34 +1099,44 @@ function cluesForScene() {
 function aiClues(ids) {
   const p = P(), loc = locById(p.scene.locationId), npcs = p.scene.npcs.map((id) => npcById(id)).filter(Boolean);
   const clues = ids ? ids.map((id) => byId(M().clues, id)).filter(Boolean) : cluesForScene();
-  if (!clues.length) return toast("No unfound clues left");
+  if (!clues.length) return toast("Every clue's already on the table");
   openAi(`Clue ideas${loc ? ": " + loc.name : ""}`, clues.map((c) => ({ label: trunc(c.text, 90), n: ids ? 2 : 1, use: "log", logFmt: (t) => `Clue idea (${trunc(c.text, 40)}): ${t}`, make: () => AI.tasks.clueIdea(c, loc, npcs) })),
-    ids ? "" : "Unfound clues tied to this place or the people here come first.");
+    ids ? "" : "Unfound clues tied to this room or its company come first.");
 }
 function aiNames() {
   const st = SET();
-  openAi("New townsfolk", [{ n: 5, use: "npc", make: () => AI.tasks.townsperson(st) }]);
+  openAi("Fresh townsfolk", [{ n: 5, use: "npc", make: () => AI.tasks.townsperson(st) }]);
 }
 
 /* ---------------- Sheet: moves & search ---------------- */
-function openSheet(html) { $("#sheet").innerHTML = html; document.body.classList.add("sheet-open"); $("#sheet").setAttribute("aria-hidden", "false"); }
-function closeSheet() { document.body.classList.remove("sheet-open", "nav-open"); $("#sheet").setAttribute("aria-hidden", "true"); }
+function openSheet(html) { closeSearch(); $("#sheet").innerHTML = html; document.body.classList.add("sheet-open"); $("#sheet").setAttribute("aria-hidden", "false"); }
+function closeSearch() { document.body.classList.remove("search-open"); $("#qres")?.setAttribute("aria-hidden", "true"); }
+function closeSheet() { document.body.classList.remove("sheet-open", "nav-open"); $("#sheet").setAttribute("aria-hidden", "true"); closeSearch(); }
 function openMovesSheet() {
   const sys = SYS();
   openSheet(`<div class="sheet-head"><h2>Moves</h2><button class="icon-btn" data-act="close-overlays">✕</button></div><div class="sheet-body">
     ${sys.moves.map((mv, i) => moveHtml(mv, false, i < 2)).join("")}
     <div class="section-label">Keeper moves</div><div class="pre small">${esc(byId(sys.rules, "r-gmmoves")?.text || "")}</div>
-    <div class="section-label">Theorize odds (current clues)</div>${oddsHtml(Object.keys(P()?.found || {}).length - (M()?.complexity || 0))}
+    <div class="section-label">Theorise odds (current clues)</div>${oddsHtml(Object.keys(P()?.found || {}).length - (M()?.complexity || 0))}
     <a class="btn" href="#/rules" data-act="close-overlays">Full reference</a></div>`);
 }
-function openSearch() {
-  openSheet(`<div class="sheet-head"><input type="search" id="q" placeholder="Search NPCs, places, clues, moves…" autocomplete="off" style="flex:1"><button class="icon-btn" data-act="close-overlays">✕</button></div><div class="sheet-body search-results" id="qres"><p class="muted small">Start typing.</p></div>`);
-  setTimeout(() => $("#q")?.focus(), 50);
+function focusSearch() {
+  const q = $("#q");
+  if (!q) return;
+  q.focus();
+  q.select();
+  if (q.value.trim().length >= 2) runSearch(q.value);
 }
-function runSearch(q) {
-  q = q.trim().toLowerCase();
-  const box = $("#qres"); if (!box) return;
-  if (q.length < 2) { box.innerHTML = `<p class="muted small">Start typing.</p>`; return; }
+function runSearch(raw) {
+  const q = raw.trim().toLowerCase();
+  const box = $("#qres"), clr = $("#qclear");
+  if (clr) clr.classList.toggle("hidden", !raw.length);
+  if (!box) return;
+  if (q.length < 2) { closeSearch(); box.innerHTML = ""; return; }
+  document.body.classList.remove("sheet-open", "nav-open");
+  $("#sheet")?.setAttribute("aria-hidden", "true");
+  document.body.classList.add("search-open");
+  box.setAttribute("aria-hidden", "false");
   const m = M(), sys = SYS(), res = [];
   const hit = (...xs) => xs.flat().filter(Boolean).join(" ").toLowerCase().includes(q);
   allNpcs().forEach((n) => hit(n.name, n.role, n.life, n.look, n.personality, n.wants, n.hides, n.quote, n.prompts) && res.push(["NPC", n.name, n.role, `#/npc/${n.id}`]));
@@ -915,19 +1173,20 @@ function importData(obj) {
     S.mysteries.push(m); S.ui.activeMysteryId = m.id; toast(`Imported “${m.title}”`); return;
   }
   if (obj && obj.schema && obj.mysteries) {
-    if (!confirm("Replace ALL data on this device with the imported backup?")) return;
+    if (!confirm("Replace everything on this device with this backup?")) return;
     S = migrate(obj); toast("Backup restored"); return;
   }
-  throw new Error("Not a Keeper's Desk file");
+  throw new Error("That's not a Keeper's Desk file");
 }
 
 /* ---------------- Actions ---------------- */
 const A = {
   "go": (el) => { location.hash = el.dataset.to; },
-  "nav-toggle": () => document.body.classList.toggle("nav-open"),
+  "nav-toggle": () => { closeSearch(); document.body.classList.toggle("nav-open"); },
   "close-overlays": () => closeSheet(),
   "theme": () => { const cur = S.ui.theme || "light"; S.ui.theme = cur === "dark" ? "light" : "dark"; applyTheme(); save(); },
-  "search": () => openSearch(),
+  "search": () => focusSearch(),
+  "search-clear": () => { const q = $("#q"); if (q) { q.value = ""; q.focus(); } runSearch(""); },
   "moves-sheet": () => openMovesSheet(),
   "modal-close": () => closeModal(),
 
@@ -939,10 +1198,10 @@ const A = {
   "paint-ask": (el) => { const p = P(); p.asked[el.dataset.i] = !p.asked[el.dataset.i]; commit(); },
   "eos": (el) => { const p = P(); p.eos[el.dataset.i] = !p.eos[el.dataset.i]; commit(); },
   "eos-award": () => { const p = P(), n = Object.values(p.eos).filter(Boolean).length; if (!n) return toast("Tick the questions answered “yes” first"); S.mavens.forEach((mv) => (mv.xp = (mv.xp || 0) + n)); log(`End of session: each Maven +${n} XP`, "session"); p.eos = {}; commit(); toast(`+${n} XP each`); },
-  "new-session": () => { const p = P(); if (!confirm(`Start session ${p.session + 1}? Clues and clocks carry over.`)) return; p.session++; p.asked = {}; p.eos = {}; log(`Session ${p.session} begins`, "session"); commit(); },
+  "new-session": () => { const p = P(); if (!confirm(`Open session ${p.session + 1}? Clues and clocks carry over.`)) return; p.session++; p.asked = {}; p.eos = {}; log(`Session ${p.session} opens`, "session"); commit(); },
   "log-del": (el) => { const p = P(); p.log = p.log.filter((e) => e.id !== el.dataset.id); commit(); },
-  "complication": () => { const c = M().complications || []; if (!c.length) return toast("No complications listed"); const pick = c[Math.floor(Math.random() * c.length)]; openModal(`<div class="modal-inner"><div class="modal-head"><h2>Complication</h2><button class="icon-btn" data-act="modal-close">✕</button></div><div class="modal-body"><div class="quote big">${esc(pick)}</div></div><div class="modal-foot"><button class="btn" data-act="complication">Draw again</button><button class="btn primary" data-act="complication-log" data-v="${esc(pick)}">Use it</button></div></div>`); },
-  "happening": () => { const c = SET().happenings || []; if (!c.length) return toast("No town happenings listed"); const pick = c[Math.floor(Math.random() * c.length)]; openModal(`<div class="modal-inner"><div class="modal-head"><h2>Meanwhile, in town…</h2><button class="icon-btn" data-act="modal-close">✕</button></div><div class="modal-body"><div class="quote big">${esc(pick)}</div><p class="small muted">Bring it to the Mavens as an interruption, an invitation or an errand. It needn't touch the murder.</p></div><div class="modal-foot"><button class="btn" data-act="happening">Draw again</button><button class="btn primary" data-act="complication-log" data-v="${esc(pick)}">Use it</button></div></div>`); },
+  "complication": () => { const c = M().complications || []; if (!c.length) return toast("No complications on file"); const pick = c[Math.floor(Math.random() * c.length)]; openModal(`<div class="modal-inner"><div class="modal-head"><h2>Complication</h2><button class="icon-btn" data-act="modal-close">✕</button></div><div class="modal-body"><div class="quote big">${esc(pick)}</div></div><div class="modal-foot"><button class="btn" data-act="complication">Draw again</button><button class="btn primary" data-act="complication-log" data-v="${esc(pick)}">Use it</button></div></div>`); },
+  "happening": () => { const c = SET().happenings || []; if (!c.length) return toast("No village business on file"); const pick = c[Math.floor(Math.random() * c.length)]; openModal(`<div class="modal-inner"><div class="modal-head"><h2>Meanwhile, in the village…</h2><button class="icon-btn" data-act="modal-close">✕</button></div><div class="modal-body"><div class="quote big">${esc(pick)}</div><p class="small muted">Drop it in as an interruption, an invitation, or an errand. It needn't touch the murder.</p></div><div class="modal-foot"><button class="btn" data-act="happening">Draw again</button><button class="btn primary" data-act="complication-log" data-v="${esc(pick)}">Use it</button></div></div>`); },
   "complication-log": (el) => { log("Complication: " + el.dataset.v, "note"); closeModal(); commit(); },
   "scene-edit": () => openScene(),
   "scene-drop": (el) => { const p = P(); p.scene.npcs = p.scene.npcs.filter((x) => x !== el.dataset.id); commit(); },
@@ -961,25 +1220,35 @@ const A = {
   "ai-use": (el) => {
     const g = aiView?.groups[+el.dataset.g], r = g?.results[+el.dataset.i]; if (!r || r.used) return;
     if (g.use === "npc") { SET().npcs.push({ id: uid("npc"), name: r.data.name, role: r.data.role, src: "added", prompts: [] }); toast(`${r.data.name} added to ${SET().name}`); }
-    else { log(g.logFmt ? g.logFmt(r.text) : r.text, "note"); toast("Logged"); }
+    else { log(g.logFmt ? g.logFmt(r.text) : r.text, "note"); toast("Filed"); }
     r.used = true; save(); renderAi(); render();
   },
   "ai-enable": () => { S.ui.aiOn = true; commit(); AI.start().then(aiCheck, (e) => toast("AI: " + e.message)); },
   "ai-disable": () => { S.ui.aiOn = false; commit(); },
-  "ai-delete": () => { if (!confirm("Delete the downloaded model from this device? You can download it again later.")) return; S.ui.aiOn = false; AI.remove().then(aiCheck); commit(); },
+  "ai-delete": () => { if (!confirm("Delete the local model from this device? You can always fetch it again.")) return; S.ui.aiOn = false; AI.remove().then(aiCheck); commit(); },
   "theory-clear": () => { S.ui.theory = { culprit: "", text: "", clues: [] }; save(); openTheorize(); },
   "cast-filter": (el) => { S.ui.castFilter = el.dataset.v; commit(); },
 
   "web-sel": (el) => { S.ui.webSel = el.dataset.id && S.ui.webSel !== el.dataset.id ? el.dataset.id : ""; commit(); },
-  "map-pin": (el, ev) => { if (S.ui.placing) return; ev.stopPropagation(); S.ui.mapSel = el.dataset.id; commit(); },
+  "map-pin": (el, ev) => { if (S.ui.placing || mapSuppressClick) return; ev.stopPropagation(); S.ui.mapSel = el.dataset.id; commit(); },
+  "map-idx": (el) => {
+    const l = locById(el.dataset.id);
+    S.ui.mapSel = el.dataset.id;
+    focusMapLoc(l);
+    commit();
+    $("#town-map-wrap")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  },
+  "map-zoom-in": () => zoomMapAt(1.45),
+  "map-zoom-out": () => zoomMapAt(1 / 1.45),
+  "map-zoom-reset": () => { mapCam.z = 1; mapCam.x = 0; mapCam.y = 0; applyMapCam(); },
   "place-cancel": () => { S.ui.placing = ""; commit(); },
   "zone": (el) => { S.ui.zoneSel = +el.dataset.i; commit(); $("#area-" + el.dataset.i)?.scrollIntoView({ behavior: "smooth", block: "center" }); },
 
-  "edit-mystery": () => editItem("mystery", [], M(), "Edit mystery"),
+  "edit-mystery": () => editItem("mystery", [], M(), "Edit case"),
   "edit-setting": () => editItem("setting", [], SET(), "Edit setting"),
   "edit-system": () => editItem("system", [], SYS(), "Game system"),
-  "add-npc": (el) => editItem("npc", el.dataset.scope === "setting" ? SET().npcs : M().npcs, { id: uid("npc"), name: "", prompts: [] }, "New NPC", true),
-  "edit-npc": (el) => editItem("npc", npcOwner(el.dataset.id), npcById(el.dataset.id), "Edit NPC"),
+  "add-npc": (el) => editItem("npc", el.dataset.scope === "setting" ? SET().npcs : M().npcs, { id: uid("npc"), name: "", prompts: [] }, "New person", true),
+  "edit-npc": (el) => editItem("npc", npcOwner(el.dataset.id), npcById(el.dataset.id), "Edit person"),
   "add-loc": (el) => editItem("loc", el.dataset.scope === "setting" ? SET().locations : M().locations, { id: uid("loc"), name: "", paint: [], areas: [], mapX: 40, mapY: 40 }, "New location", true),
   "edit-loc": (el) => editItem("loc", locOwner(el.dataset.id), locById(el.dataset.id), "Edit location"),
   "add-clue": (el) => editItem("clue", M().clues, { id: uid("c"), type: el.dataset.type || "clue", text: "", where: [], points: [] }, "New clue", true),
@@ -988,12 +1257,12 @@ const A = {
   "edit-threat": (el) => editItem("threat", M().threats, byId(M().threats, el.dataset.id), "Edit threat"),
   "add-solution": () => editItem("solution", M().solutions, { id: uid("s"), title: "", culprit: "", clues: [] }, "New solution", true),
   "edit-solution": (el) => editItem("solution", M().solutions, byId(M().solutions, el.dataset.id), "Edit solution"),
-  "add-rel": () => editItem("rel", M().relationships, { id: uid("rel"), a: M().victimId || "", b: "", label: "", kind: "other" }, "New link", true),
-  "edit-rel": (el) => editItem("rel", M().relationships, byId(M().relationships, el.dataset.id), "Edit link"),
+  "add-rel": () => editItem("rel", M().relationships, { id: uid("rel"), a: M().victimId || "", b: "", label: "", kind: "other" }, "New tie", true),
+  "edit-rel": (el) => editItem("rel", M().relationships, byId(M().relationships, el.dataset.id), "Edit tie"),
   "add-maven": () => editItem("maven", S.mavens, { id: uid("mv"), name: "", attrs: {}, xp: 0, conditions: [], crowns: [], advances: [] }, "New Maven", true),
   "edit-maven": (el) => editItem("maven", S.mavens, byId(S.mavens, el.dataset.id), "Edit Maven"),
   "xp": (el) => { const mv = byId(S.mavens, el.dataset.id), i = +el.dataset.i; mv.xp = mv.xp === i + 1 ? i : i + 1; commit(); },
-  "cond-add": (el) => { const c = prompt("Condition (e.g. Frightened, Angry, Guilty):"); if (c) { byId(S.mavens, el.dataset.id).conditions.push(c.trim()); commit(); } },
+  "cond-add": (el) => { const c = prompt("Condition (eg Frightened, Furious, Guilty):"); if (c) { byId(S.mavens, el.dataset.id).conditions.push(c.trim()); commit(); } },
   "cond-del": (el) => { byId(S.mavens, el.dataset.id).conditions.splice(+el.dataset.i, 1); commit(); },
   "add-move": () => editItem("move", SYS().moves, { id: uid("mv"), name: "", category: "Core" }, "New move", true),
   "edit-move": (el) => editItem("move", SYS().moves, byId(SYS().moves, el.dataset.id), "Edit move"),
@@ -1002,24 +1271,24 @@ const A = {
 
   "row-add": (el) => { const k = el.dataset.key, tpl = $(`template[data-tpl="${k}"]`, modal()); $(`[data-rows="${k}"]`, modal()).insertAdjacentHTML("beforeend", tpl.innerHTML); $(`[data-rows="${k}"] .row:last-child input, [data-rows="${k}"] .row:last-child textarea`, modal())?.focus(); },
   "row-del": (el) => el.closest(".row").remove(),
-  "editor-delete": () => { const cur = openEditor.current; if (cur?.onDelete && confirm("Delete this?")) { cur.onDelete(); closeModal(); commit(); history.length > 1 && /#\/(npc|loc)\//.test(location.hash) && history.back(); } },
+  "editor-delete": () => { const cur = openEditor.current; if (cur?.onDelete && confirm("Strike this from the record?")) { cur.onDelete(); closeModal(); commit(); history.length > 1 && /#\/(npc|loc)\//.test(location.hash) && history.back(); } },
 
-  "activate": (el) => { S.ui.activeMysteryId = el.dataset.id; commit(); toast("Mystery loaded"); },
-  "new-mystery": () => { const m = { id: uid("mys"), settingId: SET()?.id || S.settings[0]?.id, title: "New Mystery", complexity: 5, presenting: "", hook: "", establishing: "", backstory: "", paint: [], locations: [], npcs: [], featuredTownsfolk: [], suspects: [], relationships: [], clues: [], threats: [], solutions: [], complications: [], notes: "" }; if (!m.settingId) return toast("Create a setting first"); S.mysteries.push(m); S.ui.activeMysteryId = m.id; save(); location.hash = "#/mystery/overview"; setTimeout(() => editItem("mystery", [], m, "New mystery"), 50); },
+  "activate": (el) => { S.ui.activeMysteryId = el.dataset.id; commit(); toast("Case opened"); },
+  "new-mystery": () => { const m = { id: uid("mys"), settingId: SET()?.id || S.settings[0]?.id, title: "New Mystery", complexity: 5, presenting: "", hook: "", establishing: "", backstory: "", paint: [], locations: [], npcs: [], featuredTownsfolk: [], suspects: [], relationships: [], clues: [], threats: [], solutions: [], complications: [], notes: "" }; if (!m.settingId) return toast("Create a setting first"); S.mysteries.push(m); S.ui.activeMysteryId = m.id; save(); location.hash = "#/mystery/overview"; setTimeout(() => editItem("mystery", [], m, "New case"), 50); },
   "dup-mystery": (el) => { const m = clone(byId(S.mysteries, el.dataset.id)); m.id = uid("mys"); m.title += " (copy)"; S.mysteries.push(m); commit(); },
-  "del-mystery": (el) => { const m = byId(S.mysteries, el.dataset.id); if (!confirm(`Delete “${m.title}” and its session state?`)) return; S.mysteries = S.mysteries.filter((x) => x !== m); delete S.play[m.id]; if (S.ui.activeMysteryId === m.id) S.ui.activeMysteryId = S.mysteries[0]?.id; commit(); },
+  "del-mystery": (el) => { const m = byId(S.mysteries, el.dataset.id); if (!confirm(`Delete “${m.title}” and its session notes?`)) return; S.mysteries = S.mysteries.filter((x) => x !== m); delete S.play[m.id]; if (S.ui.activeMysteryId === m.id) S.ui.activeMysteryId = S.mysteries[0]?.id; commit(); },
   "new-setting": () => { const s = { id: uid("set"), systemId: S.systems[0]?.id, name: "New Town", intro: "", tone: "", locations: [], npcs: [] }; S.settings.push(s); editItem("setting", [], s, "New setting"); },
-  "del-setting": (el) => { if (S.mysteries.some((m) => m.settingId === el.dataset.id)) return toast("A mystery still uses this setting"); if (!confirm("Delete this setting?")) return; S.settings = S.settings.filter((s) => s.id !== el.dataset.id); commit(); },
+  "del-setting": (el) => { if (S.mysteries.some((m) => m.settingId === el.dataset.id)) return toast("A case still depends on this setting"); if (!confirm("Delete this setting?")) return; S.settings = S.settings.filter((s) => s.id !== el.dataset.id); commit(); },
   "new-system": () => { const base = clone(S.systems[0] || window.BRINDLE_SEED.systems[0]); base.id = uid("sys"); base.name = "New Carved game"; S.systems.push(base); editItem("system", [], base, "New game system"); toast("Copied Brindlewood moves as a starting point"); },
-  "del-system": (el) => { if (S.settings.some((s) => s.systemId === el.dataset.id)) return toast("A setting still uses this system"); if (!confirm("Delete this system?")) return; S.systems = S.systems.filter((s) => s.id !== el.dataset.id); commit(); },
+  "del-system": (el) => { if (S.settings.some((s) => s.systemId === el.dataset.id)) return toast("A setting still depends on this system"); if (!confirm("Delete this system?")) return; S.systems = S.systems.filter((s) => s.id !== el.dataset.id); commit(); },
   "export": () => download(`keepers-desk-backup-${new Date().toISOString().slice(0, 10)}.json`, S),
   "export-mystery": () => { const m = M(); download(`${m.title.replace(/\W+/g, "-").toLowerCase()}.json`, { kind: "keepersdesk-mystery", mystery: m, setting: SET(m), system: SYS() }); },
-  "reset-play": () => { if (!confirm("Clear found clues, clocks, log and scene for this mystery?")) return; delete S.play[M().id]; commit(); },
-  "restore-dad": () => { if (!confirm("Restore Dad Overboard (and the Brindlewood Bay setting & rules) to the original content? Your edits to them will be lost; Mavens and other mysteries are kept.")) return;
+  "reset-play": () => { if (!confirm("Wipe found clues, clocks, casebook, and scene for this case?")) return; delete S.play[M().id]; commit(); },
+  "restore-dad": () => { if (!confirm("Restore Dad Overboard (plus the Brindlewood Bay town & rules) to the defaults? Your edits to them go; Mavens and other cases stay.")) return;
     const seed = clone(window.BRINDLE_SEED);
     for (const k of ["systems", "settings", "mysteries"]) seed[k].forEach((item) => { const i = S[k].findIndex((x) => x.id === item.id); if (i >= 0) S[k][i] = item; else S[k].push(item); });
     S.ui.activeMysteryId = "mys-dad"; commit(); toast("Restored"); },
-  "factory": () => { if (!confirm("Erase EVERYTHING on this device and reload defaults?")) return; S = clone(window.BRINDLE_SEED); commit(); },
+  "factory": () => { if (!confirm("Wipe EVERYTHING on this device and reload defaults?")) return; S = clone(window.BRINDLE_SEED); commit(); },
 };
 
 /* ---------------- Event wiring ---------------- */
@@ -1029,7 +1298,7 @@ document.addEventListener("click", (ev) => {
   const act = el.dataset.act;
   if (["place-start", "import", "web-secrets", "web-labels", "theory-field", "theory-clue"].includes(act)) return; // handled on change/input
   if (act === "map-click") {
-    if (!S.ui.placing) return;
+    if (!S.ui.placing || mapSuppressClick) return;
     const svg = el.closest("svg"), pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
     const p = pt.matrixTransform(svg.getScreenCTM().inverse());
     const l = locById(S.ui.placing); if (l) { l.mapX = Math.round(p.x * 10) / 10; l.mapY = Math.round(p.y * 10) / 10; }
@@ -1080,15 +1349,18 @@ document.addEventListener("submit", (ev) => {
     const roll = parseInt(form.elements.roll.value, 10);
     const rec = { id: uid("th"), at: nowIso(), culprit: t.culprit, text: t.text, clues: [...t.clues], mod, roll: isNaN(roll) ? null : roll };
     P().theories.push(rec);
-    log(`Theory: ${t.culprit ? npcName(t.culprit) + " — " : ""}${t.text || "(no summary)"} · ${n} clues, mod ${mod >= 0 ? "+" : ""}${mod}${rec.roll != null ? ` · rolled ${roll}: ${bandFor(roll)}` : ""}`, "theory");
-    closeModal(); commit(); toast("Theory logged"); return;
+    log(`Theory: ${t.culprit ? npcName(t.culprit) + " – " : ""}${t.text || "(no summary)"} · ${n} clues, mod ${mod >= 0 ? "+" : ""}${mod}${rec.roll != null ? ` · rolled ${roll}: ${bandFor(roll)}` : ""}`, "theory");
+    closeModal(); commit(); toast("Theory filed"); return;
   }
 });
 modal().addEventListener("click", (ev) => { if (ev.target === modal()) closeModal(); });
 modal().addEventListener("close", () => { modal().innerHTML = ""; if (aiView) { aiStop(); aiView = null; } });
+$("#q")?.addEventListener("focus", (ev) => {
+  if (ev.target.value.trim().length >= 2) runSearch(ev.target.value);
+});
 document.addEventListener("keydown", (ev) => {
-  if (ev.key === "Escape") closeSheet();
-  if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "k") { ev.preventDefault(); openSearch(); }
+  if (ev.key === "Escape") { closeSheet(); if (document.activeElement?.id === "q") document.activeElement.blur(); }
+  if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "k") { ev.preventDefault(); focusSearch(); }
 });
 window.addEventListener("hashchange", () => { closeSheet(); render(); });
 

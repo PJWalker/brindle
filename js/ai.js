@@ -32,14 +32,14 @@ function start() {
         else { fail(m.message); reject(new Error(m.message)); }
       }
     };
-    worker.onerror = (e) => { const msg = e.message || "Couldn't start the model"; fail(msg); reject(new Error(msg)); };
+    worker.onerror = (e) => { const msg = e.message || "The model refused to start."; fail(msg); reject(new Error(msg)); };
   });
   ready.catch(() => {});
   worker.postMessage({ type: "load" });
   return ready;
 }
 function fail(msg) {
-  set({ status: "error", error: navigator.onLine === false ? "You're offline and the model isn't downloaded yet." : msg });
+  set({ status: "error", error: navigator.onLine === false ? "You're offline, and the model isn't on this device yet." : msg });
   worker?.terminate(); worker = null; ready = null;
   pending.forEach((p) => p.reject(new Error(msg))); pending.clear();
 }
