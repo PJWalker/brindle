@@ -1,0 +1,22 @@
+{
+  "systems": [
+    "content/system/brindlewood-bay.md"
+  ],
+  "settings": [
+    {
+      "file": "content/setting/brindlewood-bay.md",
+      "locations": "content/setting/locations.md",
+      "townsfolk": "content/setting/townsfolk.md"
+    }
+  ],
+  "mysteries": [
+    {
+      "file": "content/mysteries/dad-overboard/mystery.md",
+      "locations": "content/mysteries/dad-overboard/locations.md",
+      "cast": "content/mysteries/dad-overboard/cast.md",
+      "clues": "content/mysteries/dad-overboard/clues.md",
+      "threats": "content/mysteries/dad-overboard/threats.md",
+      "solutions": "content/mysteries/dad-overboard/solutions.md"
+    }
+  ]
+}
