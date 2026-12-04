@@ -178,6 +178,13 @@ function renderRoute(hash) {
   initTownMap();
 }
 
+function suggestBtns(kind, id) {
+  return `<div class="card-actions">
+    <button type="button" class="btn xs-btn" data-act="suggest-clue" data-kind="${kind}" data-id="${esc(id)}">Clue</button>
+    <button type="button" class="btn xs-btn" data-act="suggest-comp" data-kind="${kind}" data-id="${esc(id)}">Complication</button>
+  </div>`;
+}
+
 /* ---------------- Views: Session (#/play) ---------------- */
 function vPlay() {
   const m = M(), p = P();
@@ -205,7 +212,8 @@ function vPlay() {
   <div class="fit-grid fit-cols-3">
     <div class="card fit">
       <div class="card-head">
-        <h3>Scene${sceneLoc ? `: <a class="xref" href="#/loc/${esc(sceneLoc.id)}" data-act="pop" data-kind="loc" data-id="${esc(sceneLoc.id)}">${esc(sceneLoc.name)}</a>` : ""}</h3>
+        <h3>Scene${sceneLoc ? `: <a class="card-title-link xref" href="#/loc/${esc(sceneLoc.id)}" data-act="pop" data-kind="loc" data-id="${esc(sceneLoc.id)}">${esc(sceneLoc.name)}</a>` : ""}</h3>
+        ${sceneLoc ? `<button class="btn xs-btn" data-act="suggest-clue" data-kind="loc" data-id="${esc(sceneLoc.id)}">Clue</button><button class="btn xs-btn" data-act="suggest-comp" data-kind="loc" data-id="${esc(sceneLoc.id)}">Complication</button>` : ""}
         <button class="btn sm" data-act="scene-edit">Set</button>
       </div>
       ${sceneLoc ? `
@@ -248,14 +256,15 @@ function vPlay() {
 
 function sceneCueCard(n) {
   if (!n) return "";
-  return `<div class="cue-item" data-act="pop" data-kind="npc" data-id="${esc(n.id)}">
+  return `<div class="cue-item">
     <div class="cue-head">
-      <b>${esc(n.name)}</b>
+      <a class="card-title-link" href="#/npc/${esc(n.id)}" data-act="pop" data-kind="npc" data-id="${esc(n.id)}"><b>${esc(n.name)}</b></a>
       <span class="xs">${esc(n.role || "")}</span>
       <button type="button" class="drop" data-act="scene-drop" data-id="${esc(n.id)}" aria-label="Remove">×</button>
     </div>
     ${lookSoundHtml(n)}
     ${n.quote ? `<div class="quote clamp-1">“${esc(n.quote)}”</div>` : ""}
+    ${suggestBtns("npc", n.id)}
   </div>`;
 }
 
@@ -335,8 +344,8 @@ function vOverview() {
 
   <div class="fit-grid fit-cols-2">
     <div class="fit-col">
-      <div class="card shrink tap" data-act="pop" data-kind="section" data-id="hook">
-        <div class="card-head"><h3>Opening &amp; Hook</h3><span class="badge">Open</span></div>
+      <div class="card shrink">
+        <div class="card-head"><h3><a class="card-title-link" href="javascript:void 0" data-act="pop" data-kind="section" data-id="hook">Opening &amp; Hook</a></h3></div>
         <div class="small" style="margin-bottom:4px">${L(m.presenting)}</div>
         <div class="quote clamp-3">${L(m.hook)}</div>
         <div class="section-label">Establishing question</div>
@@ -345,8 +354,8 @@ function vOverview() {
 
       <div class="card-grid g-2">
         ${dossierCards.map((c) => `
-          <div class="card tap" data-act="pop" data-kind="section" data-id="${c.key}">
-            <div class="card-head"><h3>${esc(c.title)}</h3><span class="badge">Open</span></div>
+          <div class="card">
+            <div class="card-head"><h3><a class="card-title-link" href="javascript:void 0" data-act="pop" data-kind="section" data-id="${c.key}">${esc(c.title)}</a></h3></div>
             <div class="small clamp-3">${esc(c.preview)}</div>
           </div>
         `).join("")}
@@ -405,11 +414,12 @@ function npcCard(n) {
     n.id === m.victimId ? `<span class="badge">Deceased</span>` : "",
     isSuspect(n.id) ? `<span class="badge suspect">Suspect</span>` : "",
   ].filter(Boolean).join(" ");
-  return `<div class="card tap" data-act="pop" data-kind="npc" data-id="${esc(n.id)}">
-    <div class="card-head"><h3>${esc(n.name)}</h3>${tags}</div>
+  return `<div class="card">
+    <div class="card-head"><h3><a class="card-title-link" href="#/npc/${esc(n.id)}" data-act="pop" data-kind="npc" data-id="${esc(n.id)}">${esc(n.name)}</a></h3>${tags}</div>
     <div class="xs" style="margin-bottom:3px;font-style:italic">${esc(n.role || "")}</div>
     ${lookSoundHtml(n)}
     ${n.quote ? `<div class="quote clamp-1">“${esc(n.quote)}”</div>` : ""}
+    ${suggestBtns("npc", n.id)}
   </div>`;
 }
 
@@ -442,12 +452,12 @@ function vThreats() {
   <div class="card-grid g-2">
     ${m.threats.map((t) => {
       const ticks = P().ticks[t.id] || 0;
-      return `<div class="card tap" data-act="pop" data-kind="threat" data-id="${esc(t.id)}">
+      return `<div class="card">
         <div class="threat" style="padding:0;border:0">
           ${clockSvg(t, ticks, "lg")}
           <div class="body">
             <div style="display:flex;gap:6px;align-items:center">
-              <h3 style="margin:0">${esc(t.name)}</h3>
+              <h3 style="margin:0"><a class="card-title-link" href="#/threat/${esc(t.id)}" data-act="pop" data-kind="threat" data-id="${esc(t.id)}">${esc(t.name)}</a></h3>
               <span class="xs sans">${ticks}/${t.segments}</span>
               <button class="btn sm ghost" style="margin-left:auto" data-act="untick" data-id="${esc(t.id)}" aria-label="Back">−</button>
             </div>
@@ -471,9 +481,9 @@ function vSolutions() {
     ${m.solutions.map((s) => {
       const have = s.clues.filter((id) => p.found[id]).length;
       const mod = have - m.complexity;
-      return `<div class="card tap" data-act="pop" data-kind="solution" data-id="${esc(s.id)}">
+      return `<div class="card">
         <div class="card-head">
-          <h3>${esc(s.title)}</h3>
+          <h3><a class="card-title-link" href="javascript:void 0" data-act="pop" data-kind="solution" data-id="${esc(s.id)}">${esc(s.title)}</a></h3>
           <span class="badge">${have}/${s.clues.length} · ${mod >= 0 ? "+" : ""}${mod}</span>
         </div>
         <div class="xs" style="margin-bottom:4px"><b>${s.culprit ? esc(npcName(s.culprit)) : "No single culprit"}</b></div>
@@ -485,7 +495,48 @@ function vSolutions() {
 
 /* ---------------- Relationship Web ---------------- */
 const KIND_DASH = { family: "", romance: "2 4", money: "9 4", conflict: "14 4 2 4", ally: "", void: "2 4 9 4", other: "1 3" };
-const dashLine = (k, secret) => `<svg width="24" height="8" aria-hidden="true"><line x1="0" y1="4" x2="24" y2="4" stroke="currentColor" stroke-width="${secret ? 4 : k === "ally" ? 1 : 2}" stroke-dasharray="${KIND_DASH[k] ?? ""}"/></svg>`;
+const dashLine = (k, important) => `<svg width="24" height="8" aria-hidden="true"><line x1="0" y1="4" x2="24" y2="4" stroke="currentColor" stroke-width="${important ? 4 : 1.25}" stroke-dasharray="${KIND_DASH[k] ?? ""}"/></svg>`;
+
+function npcWebSvg(centerId) {
+  const m = M();
+  const rels = m.relationships.filter((r) => r.a === centerId || r.b === centerId);
+  if (!rels.length) return "";
+  const others = [...new Set(rels.map((r) => (r.a === centerId ? r.b : r.a)))].filter((oid) => npcById(oid));
+  if (!others.length) return "";
+  const W = 520, H = 260, cx = W / 2, cy = H / 2;
+  const rx = others.length <= 2 ? 150 : 180, ry = others.length <= 2 ? 55 : 92;
+  const pos = { [centerId]: { x: cx, y: cy } };
+  others.forEach((oid, i) => {
+    const a = others.length === 1 ? 0 : (i / others.length) * Math.PI * 2 - Math.PI / 2;
+    pos[oid] = { x: cx + rx * Math.cos(a), y: cy + ry * Math.sin(a) };
+  });
+  const pairCount = {};
+  const edges = rels.map((r) => {
+    const A = pos[r.a], B = pos[r.b]; if (!A || !B) return "";
+    const key = [r.a, r.b].sort().join("|");
+    const k = (pairCount[key] = (pairCount[key] || 0) + 1) - 1;
+    const mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2, dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot(dx, dy) || 1;
+    const off = k === 0 ? 0 : (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 28;
+    const qx = mx - (dy / len) * off, qy = my + (dx / len) * off;
+    const lx = 0.25 * A.x + 0.5 * qx + 0.25 * B.x, ly = 0.25 * A.y + 0.5 * qy + 0.25 * B.y;
+    return `<g><path class="web-edge ${r.important ? "important" : ""}" stroke="currentColor" stroke-dasharray="${KIND_DASH[r.kind] ?? ""}" d="M${A.x.toFixed(1)},${A.y.toFixed(1)} Q${qx.toFixed(1)},${qy.toFixed(1)} ${B.x.toFixed(1)},${B.y.toFixed(1)}"/><text class="web-elabel" x="${lx.toFixed(1)}" y="${(ly - 2).toFixed(1)}">${esc(trunc(r.label, 24))}</text></g>`;
+  }).join("");
+  const centerNpc = npcById(centerId);
+  const centerShort = (centerNpc?.name || "").replace(/^(Sheriff|Deputy|Dr\.|Cpl\.)\s+/, "").split(" ")[0];
+  const nodes = [centerId, ...others].map((id) => {
+    const n = npcById(id), q = pos[id]; if (!n || !q) return "";
+    const isCenter = id === centerId;
+    const ncls = isCenter ? "center" : (id === m.victimId ? "victim" : isSuspect(id) ? "suspect" : byId(SET().npcs, id) ? "townsfolk" : "cast");
+    const short = n.name.replace(/^(Sheriff|Deputy|Dr\.|Cpl\.)\s+/, "").split(" ")[0];
+    return `<g class="web-node ${ncls}" ${isCenter ? "" : `data-act="pop" data-kind="npc" data-id="${esc(id)}"`}>
+      <circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="${isCenter ? 20 : 14}"/>
+      ${isCenter ? `<text class="center-init" x="${q.x.toFixed(1)}" y="${q.y.toFixed(1)}">${esc(centerShort.slice(0, 2).toUpperCase())}</text>` : ""}
+      <text x="${q.x.toFixed(1)}" y="${(q.y + (isCenter ? 33 : 26)).toFixed(1)}">${esc(short)}</text>
+    </g>`;
+  }).join("");
+  return `<div class="npc-web-wrap"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Relationships of ${esc(centerNpc?.name || "")}">${edges}${nodes}</svg></div>
+    <div class="legend" style="margin-bottom:6px"><span>${dashLine("family", true)}important</span><span>${dashLine("ally", false)}connection</span></div>`;
+}
 
 function vWeb() {
   const m = M(), showSecret = STATE.ui.webSecrets !== false, sel = STATE.ui.webSel;
@@ -511,7 +562,7 @@ function vWeb() {
     const lx = 0.25 * A.x + 0.5 * qx + 0.25 * B.x, ly = 0.25 * A.y + 0.5 * qy + 0.25 * B.y;
     const dim = sel && r.a !== sel && r.b !== sel ? "web-dim" : "";
     const showLabel = sel ? !dim : STATE.ui.webLabels;
-    return `<g class="${dim}"><path class="web-edge ${r.secret ? "secret" : ""}" stroke="currentColor" stroke-dasharray="${KIND_DASH[r.kind] ?? KIND_DASH.other}" data-kind="${esc(r.kind || "other")}" d="M${A.x},${A.y} Q${qx},${qy} ${B.x},${B.y}"/>${showLabel ? `<text class="web-elabel" x="${lx}" y="${ly}">${esc(trunc(r.label, 28))}</text>` : ""}</g>`;
+    return `<g class="${dim}"><path class="web-edge ${r.important ? "important" : ""}" stroke="currentColor" stroke-dasharray="${KIND_DASH[r.kind] ?? KIND_DASH.other}" data-kind="${esc(r.kind || "other")}" d="M${A.x},${A.y} Q${qx},${qy} ${B.x},${B.y}"/>${showLabel ? `<text class="web-elabel" x="${lx}" y="${ly}">${esc(trunc(r.label, 28))}</text>` : ""}</g>`;
   }).join("");
   const nodes = ids.map((id) => {
     const n = npcById(id), q = pos[id]; if (!q) return "";
@@ -527,7 +578,7 @@ function vWeb() {
     <h1 class="view-title">Web of Relations</h1>
     <label class="chip"><input type="checkbox" data-act="web-secrets" ${showSecret ? "checked" : ""}> Secret ties</label>
     <label class="chip"><input type="checkbox" data-act="web-labels" ${STATE.ui.webLabels ? "checked" : ""}> Labels</label>
-    <div class="legend" style="margin-left:auto">${["family", "romance", "money", "conflict", "ally"].map((k) => `<span>${dashLine(k)}${k}</span>`).join("")}<span>${dashLine("family", true)}secret</span></div>
+    <div class="legend" style="margin-left:auto"><span>${dashLine("family", true)}important</span><span>${dashLine("ally", false)}connection</span>${["romance", "money", "conflict"].map((k) => `<span>${dashLine(k, false)}${k}</span>`).join("")}</div>
   </div>
   <div class="fit-grid fit-web">
     <div class="web-wrap">
@@ -535,8 +586,7 @@ function vWeb() {
     </div>
     <div class="card fit">
       <div class="card-head">
-        <h3>${sel ? esc(npcName(sel)) : "All ties"}</h3>
-        ${sel ? `<button class="btn sm primary" data-act="pop" data-kind="npc" data-id="${esc(sel)}">Dossier</button>` : ""}
+        <h3>${sel ? `<a class="card-title-link" href="#/npc/${esc(sel)}" data-act="pop" data-kind="npc" data-id="${esc(sel)}">${esc(npcName(sel))}</a>` : "All ties"}</h3>
       </div>
       <div class="card-scroll">
         <ul class="list">${selRels.map((r) => `<li><div class="body small">
@@ -577,13 +627,14 @@ function vTown(tab) {
 function locCard(l) {
   const mys = M().locations.includes(l);
   const clueN = M().clues.filter((c) => (c.where || []).includes(l.id)).length;
-  return `<div class="card tap" data-act="pop" data-kind="loc" data-id="${esc(l.id)}">
+  return `<div class="card">
     <div class="card-head">
-      <h3>${l.mapNum != null ? `${l.mapNum}. ` : ""}${esc(l.name)}</h3>
+      <h3><a class="card-title-link" href="#/loc/${esc(l.id)}" data-act="pop" data-kind="loc" data-id="${esc(l.id)}">${l.mapNum != null ? `${l.mapNum}. ` : ""}${esc(l.name)}</a></h3>
       ${mys ? `<span class="badge suspect">Case</span>` : ""}
     </div>
     <div class="xs" style="margin-bottom:3px;font-style:italic">${esc(l.kind || "")}${clueN ? ` · ${clueN} clue${clueN > 1 ? "s" : ""}` : ""}</div>
     <div class="small clamp-2">${esc(l.desc)}</div>
+    ${suggestBtns("loc", l.id)}
   </div>`;
 }
 
@@ -787,11 +838,11 @@ function vMap() {
     <div class="fit-col">
       ${selLoc ? `<div class="card shrink">
         <div class="card-head">
-          <h3>${selLoc.mapNum != null ? `${selLoc.mapNum}. ` : ""}${esc(selLoc.name)}</h3>
-          <button class="btn sm primary" data-act="pop" data-kind="loc" data-id="${esc(selLoc.id)}">Open</button>
+          <h3><a class="card-title-link" href="#/loc/${esc(selLoc.id)}" data-act="pop" data-kind="loc" data-id="${esc(selLoc.id)}">${selLoc.mapNum != null ? `${selLoc.mapNum}. ` : ""}${esc(selLoc.name)}</a></h3>
           <button class="btn sm" data-act="scene-here" data-id="${esc(selLoc.id)}">Scene</button>
         </div>
         <div class="small clamp-3">${L(selLoc.desc, selLoc.id)}</div>
+        ${suggestBtns("loc", selLoc.id)}
       </div>` : ""}
       <div class="card fit">
         <div class="card-head"><h3>Directory</h3></div>
@@ -835,8 +886,8 @@ function vRules() {
         <div class="card-head"><h3>Moves</h3></div>
         <div class="card-scroll">
           ${sys.moves.map((mv) => `
-            <div class="cue-item" data-act="pop" data-kind="move" data-id="${esc(mv.id)}">
-              <div class="cue-head"><b>${esc(mv.name)}</b><span class="badge">${esc(mv.category)}</span></div>
+            <div class="cue-item">
+              <div class="cue-head"><a class="card-title-link" href="javascript:void 0" data-act="pop" data-kind="move" data-id="${esc(mv.id)}"><b>${esc(mv.name)}</b></a><span class="badge">${esc(mv.category)}</span></div>
               <div class="xs clamp-2" style="margin-top:2px">${esc(mv.trigger)}</div>
             </div>`).join("")}
         </div>
@@ -852,8 +903,8 @@ function vRules() {
         <div class="card-head"><h3>Keeper Reference</h3></div>
         <div class="card-scroll">
           ${sys.rules.map((r) => `
-            <div class="cue-item" data-act="pop" data-kind="rule" data-id="${esc(r.id)}">
-              <div class="cue-head"><b>${esc(r.title)}</b></div>
+            <div class="cue-item">
+              <div class="cue-head"><a class="card-title-link" href="javascript:void 0" data-act="pop" data-kind="rule" data-id="${esc(r.id)}"><b>${esc(r.title)}</b></a></div>
               <div class="xs clamp-1" style="margin-top:1px">${esc(r.text.replace(/\n+/g, " "))}</div>
             </div>`).join("")}
         </div>
@@ -957,12 +1008,17 @@ function popNpc(id) {
           .map(([k, v]) => `<dt>${k}</dt><dd>${L(v, id)}</dd>`).join("")}
       </dl>
       ${(n.prompts || []).length ? `<div class="section-label">Ways to play</div><ul class="steps">${n.prompts.map((x) => `<li>${L(x, id)}</li>`).join("")}</ul>` : ""}
-      ${rels.length ? `<div class="section-label">Ties</div><ul class="list">${rels.map((r) => {
+      ${rels.length ? `<div class="section-label">Relationships</div>${npcWebSvg(id)}<ul class="list">${rels.map((r) => {
         const o = r.a === id ? r.b : r.a;
-        return `<li><div class="body small"><a class="xref" href="#/npc/${esc(o)}" data-act="pop" data-kind="npc" data-id="${esc(o)}">${esc(npcName(o))}</a> – ${esc(r.label)} ${r.secret ? `<span class="badge void">secret</span>` : ""}</div></li>`;
+        return `<li><div class="body small"><a class="xref" href="#/npc/${esc(o)}" data-act="pop" data-kind="npc" data-id="${esc(o)}">${esc(npcName(o))}</a> – ${esc(r.label)} ${r.important ? `<span class="badge suspect">important</span>` : ""}${r.secret ? ` <span class="badge void">secret</span>` : ""}</div></li>`;
       }).join("")}</ul>` : ""}
       ${clues.length ? `<div class="section-label">Clues</div><div class="chips">${clues.map((c) => clueChip(c.id)).join("")}</div>` : ""}
       ${sols.length ? `<div class="section-label">Working theories</div><div class="chips">${sols.map((s) => `<a class="chip" href="javascript:void 0" data-act="pop" data-kind="solution" data-id="${esc(s.id)}">${esc(s.title)}</a>`).join("")}</div>` : ""}
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn sm" data-act="suggest-clue" data-kind="npc" data-id="${esc(id)}">Suggest clue</button>
+      <button type="button" class="btn sm" data-act="suggest-comp" data-kind="npc" data-id="${esc(id)}">Suggest complication</button>
+      <span class="spacer"></span>
     </div>
   </div>`;
 }
@@ -984,6 +1040,11 @@ function popLoc(id) {
       ${l.map === "yacht" ? `<div class="section-label">Deck plan</div>${yachtSvg(l)}` : ""}
       ${(l.areas || []).length ? `<div class="section-label">Rooms &amp; decks</div><ul class="list">${l.areas.map((a, i) => `<li class="${zs === i ? "sel" : ""}" id="area-${i}"><div class="body small"><b>${esc(a.name)}</b> — ${L(a.desc, id)}</div></li>`).join("")}</ul>` : ""}
       ${clues.length ? `<div class="section-label">Likely clues</div><ul class="list">${clues.map(clueRow).join("")}</ul>` : ""}
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn sm" data-act="suggest-clue" data-kind="loc" data-id="${esc(id)}">Suggest clue</button>
+      <button type="button" class="btn sm" data-act="suggest-comp" data-kind="loc" data-id="${esc(id)}">Suggest complication</button>
+      <span class="spacer"></span>
     </div>
   </div>`;
 }
@@ -1223,6 +1284,123 @@ function runSearch(raw) {
   ).join("") || `<div class="small">No matches.</div>`;
 }
 
+/* ---------------- Contextual Clue & Complication Suggestions ---------------- */
+let sugState = null;
+
+function entityTerms(kind, id) {
+  const ent = kind === "npc" ? npcById(id) : locById(id);
+  if (!ent) return [];
+  return [ent.name, ...(ent.aliases || [])].filter(Boolean).map((s) => s.toLowerCase());
+}
+
+function textMentions(text, terms) {
+  const low = String(text || "").toLowerCase();
+  return terms.some((t) => low.includes(t));
+}
+
+function cluePoolFor(kind, id) {
+  const m = M(), p = P();
+  const unfound = m.clues.filter((c) => !p.found[c.id]);
+  const pool = unfound.length ? unfound : m.clues;
+  const terms = entityTerms(kind, id);
+  const direct = [];
+  const related = [];
+  const other = [];
+
+  if (kind === "loc") {
+    for (const c of pool) {
+      if ((c.where || []).includes(id) || textMentions(c.notes, terms)) direct.push(c);
+      else if (c.type !== "void") related.push(c);
+      else other.push(c);
+    }
+  } else {
+    const linkedNpcs = new Set(m.relationships.filter((r) => r.a === id || r.b === id).map((r) => (r.a === id ? r.b : r.a)));
+    for (const c of pool) {
+      if ((c.points || []).includes(id) || textMentions(c.notes, terms)) direct.push(c);
+      else if ((c.points || []).some((pid) => linkedNpcs.has(pid))) related.push(c);
+      else other.push(c);
+    }
+  }
+  return [
+    ...direct.map((c) => ({ c, fit: "Direct lead" })),
+    ...related.map((c) => ({ c, fit: "Related lead" })),
+    ...other.map((c) => ({ c, fit: "Open lead" })),
+  ];
+}
+
+function compPoolFor(kind, id) {
+  const m = M(), st = SET();
+  const terms = entityTerms(kind, id);
+  const direct = [];
+  const general = [];
+  if (kind === "npc") {
+    const n = npcById(id);
+    for (const pr of n?.prompts || []) direct.push({ text: pr, tag: n.name });
+  }
+  for (const c of m.complications || []) {
+    if (textMentions(c, terms)) direct.push({ text: c, tag: "Complication" });
+    else general.push({ text: c, tag: "Complication" });
+  }
+  for (const h of st.happenings || []) {
+    if (textMentions(h, terms)) direct.push({ text: h, tag: "Town life" });
+    else general.push({ text: h, tag: "Town life" });
+  }
+  return [...direct, ...general];
+}
+
+function openClueSuggestion(kind, id, next = false) {
+  const label = kind === "npc" ? npcName(id) : locName(id);
+  if (!next || !sugState || sugState.mode !== "clue" || sugState.kind !== kind || sugState.id !== id) {
+    const pool = cluePoolFor(kind, id);
+    if (!pool.length) return toast("No clues available");
+    sugState = { mode: "clue", kind, id, pool, idx: 0 };
+  } else {
+    sugState.idx = (sugState.idx + 1) % sugState.pool.length;
+  }
+  const { c, fit } = sugState.pool[sugState.idx];
+  const isFound = !!P().found[c.id];
+  const locId = kind === "loc" ? id : P().scene.locationId;
+  showModalHtml(`<div class="modal-inner">
+    ${popHead(`Clue for ${label}`, `${fit} · ${c.id} (${sugState.idx + 1}/${sugState.pool.length})`)}
+    <div class="modal-body">
+      <div class="quote big">${c.type === "void" ? `<span class="badge void">Void</span> ` : ""}${L(c.text, c.id)}</div>
+      ${block("Notes", L(c.notes, c.id))}
+      <div class="chips" style="margin-top:8px">${(c.where || []).map(locChip).join("")}${(c.points || []).map(npcChip).join("")}</div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn" data-act="suggest-clue-next">Another</button>
+      <button type="button" class="btn" data-act="pop" data-kind="clue" data-id="${esc(c.id)}">Details</button>
+      <span class="spacer"></span>
+      ${isFound
+        ? `<span class="badge found">Found</span>`
+        : `<button type="button" class="btn primary" data-act="suggest-found" data-id="${esc(c.id)}" data-where="${esc(locId || "")}">Mark found</button>`}
+    </div>
+  </div>`);
+}
+
+function openCompSuggestion(kind, id, next = false) {
+  const label = kind === "npc" ? npcName(id) : locName(id);
+  if (!next || !sugState || sugState.mode !== "comp" || sugState.kind !== kind || sugState.id !== id) {
+    const pool = compPoolFor(kind, id);
+    if (!pool.length) return toast("No complications available");
+    sugState = { mode: "comp", kind, id, pool, idx: 0 };
+  } else {
+    sugState.idx = (sugState.idx + 1) % sugState.pool.length;
+  }
+  const item = sugState.pool[sugState.idx];
+  showModalHtml(`<div class="modal-inner">
+    ${popHead(`Complication for ${label}`, `${item.tag} (${sugState.idx + 1}/${sugState.pool.length})`)}
+    <div class="modal-body">
+      <div class="quote big">${L(item.text)}</div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn" data-act="suggest-comp-next">Another</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn primary" data-act="complication-log" data-v="${esc(item.text)}">Log</button>
+    </div>
+  </div>`);
+}
+
 /* ---------------- Actions ---------------- */
 function markClue(id, on, extra = {}) {
   const p = P(), c = byId(M().clues, id); if (!c) return;
@@ -1242,6 +1420,12 @@ const A = {
   "modal-close": () => closeModal(),
   "pop": (el) => openPop(el.dataset.kind, el.dataset.id, { push: modal().open }),
   "pop-back": () => popBack(),
+
+  "suggest-clue": (el) => openClueSuggestion(el.dataset.kind, el.dataset.id, false),
+  "suggest-clue-next": () => sugState && openClueSuggestion(sugState.kind, sugState.id, true),
+  "suggest-comp": (el) => openCompSuggestion(el.dataset.kind, el.dataset.id, false),
+  "suggest-comp-next": () => sugState && openCompSuggestion(sugState.kind, sugState.id, true),
+  "suggest-found": (el) => { markClue(el.dataset.id, true, el.dataset.where ? { where: el.dataset.where } : {}); closeModal(); commit(); toast("Marked found"); },
 
   "clue-filter": (el) => { STATE.ui.clueFilter = el.dataset.v; commit(); },
   "clue-toggle": (el) => { const id = el.dataset.id; markClue(id, !P().found[id]); commit(); if (modal().open) renderPop(true); },

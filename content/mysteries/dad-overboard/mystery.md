@@ -66,25 +66,38 @@ The prayer group (v4) "keeps the tide" and gathered because he was overdue; Tiag
 - Gil Wexford rings the loft at dusk, voice shaking: "The lamp's gone purple again – and the dog won't stop howling."
 
 ## Relationships
-- npc-albert | npc-allison | family | Married
-- npc-albert | npc-sara | family | Father / daughter
-- npc-albert | npc-david | family | Father / son (?)
-- npc-albert | npc-emily | family | Father / daughter
+- npc-albert | npc-allison | family | important | Married
+- npc-albert | npc-sara | family | important | Father / daughter
+- npc-albert | npc-david | family | important | Father / son (?)
+- npc-albert | npc-emily | family | important | Father / daughter
 - npc-allison | npc-sara | family | Mother / daughter
 - npc-allison | npc-david | family | Mother / son
 - npc-allison | npc-emily | family | Mother / daughter
 - npc-andrew | npc-allison | romance | Dotes on her
-- npc-andrew | npc-allison | romance | secret | Quiet affair; maybe David's father
-- npc-etienne | npc-albert | money | Old friend; owes him his shop
-- npc-sorensen | npc-albert | money | secret | Calling in a debt
-- npc-sorensen | npc-etienne | money | secret | Market washing cash?
+- npc-andrew | npc-allison | romance | secret, important | Quiet affair; maybe David's father
+- npc-etienne | npc-albert | money | important | Owes him his shop
+- npc-sorensen | npc-albert | money | secret, important | Calling in a debt
+- npc-sorensen | npc-etienne | money | secret, important | Market washing cash?
 - npc-tommy | npc-allison | ally | Foundation beneficiary
-- npc-tommy | npc-emily | romance | secret | Love letters?
-- npc-dalrymple | npc-albert | money | secret | Pocketed a "donation"
-- npc-david | npc-albert | conflict | Bitter resentment
-- npc-emily | npc-albert | conflict | secret | Digging into his books
+- npc-tommy | npc-emily | romance | secret, important | Love letters?
+- npc-dalrymple | npc-albert | money | secret, important | Pocketed a "donation"
+- npc-david | npc-albert | conflict | important | Bitter resentment
+- npc-emily | npc-albert | conflict | secret, important | Digging into his books
 - npc-duchess | npc-albert | conflict | Despised him
-- npc-crane | npc-sorensen | ally | secret | Logged his launch trip
-- npc-crane | npc-etienne | ally | secret | Spotted his unlit skiff
-- npc-tiago | npc-sorensen | money | secret | Serve the same master
-- npc-prentiss | npc-albert | money | secret | Took his final call
+- npc-crane | npc-sorensen | ally | secret, important | Logged his launch trip
+- npc-crane | npc-etienne | ally | secret, important | Spotted his unlit skiff
+- npc-tiago | npc-sorensen | money | secret, important | Serve the same master
+- npc-prentiss | npc-albert | money | secret, important | Took his final call
+- npc-bev | npc-etienne | conflict | Chowder rivals; children marrying
+- npc-bev | npc-dalrymple | conflict | Husband Walt running against him
+- npc-pelletier | npc-dalrymple | ally | Deputy
+- npc-pelletier | npc-nadine | romance | Smitten with her
+- npc-crane | npc-wexford | ally | Cribbage partners (feuding)
+- npc-finch | npc-bev | ally | Reluctant chowder judge
+- npc-finch | npc-albert | other | important | Examined the body
+- npc-margo | npc-albert | other | Sold him an occult book
+- npc-hale | npc-allison | ally | Planning the Warrior's Ball
+- npc-lavoie | npc-allison | conflict | Double-booked the Inn
+- npc-wexford | npc-duchess | ally | Feeding her on the rocks
+- npc-nadine | npc-albert | other | Archived his 1998 rescue
+

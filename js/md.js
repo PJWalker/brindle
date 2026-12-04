@@ -236,10 +236,16 @@ function parseMystery(md, locsMd, castMd, cluesMd, threatsMd, solutionsMd) {
 
   const relationships = parseBullets(sections["relationships"] || []).map((line, i) => {
     const parts = line.split("|").map((p) => p.trim());
-    if (parts.length >= 5 && parts[3] === "secret") {
-      return { id: `rel${i + 1}`, a: parts[0], b: parts[1], kind: parts[2], secret: true, label: parts.slice(4).join(" | ") };
+    if (parts.length >= 5) {
+      const flags = csv(parts[3]).map((f) => f.toLowerCase());
+      return {
+        id: `rel${i + 1}`, a: parts[0], b: parts[1], kind: parts[2] || "other",
+        secret: flags.includes("secret"),
+        important: flags.includes("important"),
+        label: parts.slice(4).join(" | "),
+      };
     }
-    return { id: `rel${i + 1}`, a: parts[0], b: parts[1], kind: parts[2] || "other", secret: false, label: parts.slice(3).join(" | ") };
+    return { id: `rel${i + 1}`, a: parts[0], b: parts[1], kind: parts[2] || "other", secret: false, important: false, label: parts.slice(3).join(" | ") };
   });
 
   return {
