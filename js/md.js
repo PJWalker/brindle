@@ -135,6 +135,7 @@ function parseLocations(md) {
       desc: parseLeadingProse(b, 3),
       details: subs["keeper's eye"] || "",
       paint: parseBullets(subs["paint the scene"] || ""),
+      townLife: parseBullets(subs["town life"] || ""),
       areas,
     };
   });

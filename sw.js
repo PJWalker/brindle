@@ -1,5 +1,5 @@
 // Offline cache. Stale-while-revalidate: instant loads, updates picked up on next launch.
-const CACHE = "keepersdesk-v13-md";
+const CACHE = "keepersdesk-v14-md";
 const ASSETS = [
   "./",
   "index.html",
